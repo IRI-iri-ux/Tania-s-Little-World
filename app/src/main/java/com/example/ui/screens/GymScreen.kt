@@ -1,9 +1,20 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,10 +42,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -45,18 +60,21 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.GymExercise
 import com.example.ui.GameUiState
+import com.example.ui.components.LocalReducedMotion
 import com.example.ui.components.TaniaAvatar
 import com.example.ui.components.TaniaSpeechBubble
 import com.example.ui.components.TopHudBar
+import com.example.ui.components.kawaiiInteractive
 import com.example.ui.theme.ButterYellow
 import com.example.ui.theme.CreamCard
-import com.example.ui.theme.PastelPink
 import com.example.ui.theme.PastelPinkDark
 import com.example.ui.theme.PastelPinkLight
 import com.example.ui.theme.SoftLavender
 import com.example.ui.theme.SoftLavenderDark
 import com.example.ui.theme.SoftLavenderLight
 import com.example.ui.theme.WarmBrown
+import kotlin.math.cos
+import kotlin.math.sin
 
 @Composable
 fun GymScreen(
@@ -68,8 +86,22 @@ fun GymScreen(
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
+    val reducedMotion = LocalReducedMotion.current
 
-    val strengthProgress = ((state.progress.strength % 100) / 100f).coerceIn(0.06f, 1f)
+    val targetStrength = ((state.progress.strength % 100) / 100f).coerceIn(0.06f, 1f)
+    val animatedStrength by animateFloatAsState(
+        targetValue = targetStrength,
+        animationSpec = tween(if (reducedMotion) 0 else 520),
+        label = "strength_bar"
+    )
+
+    val repBurst = remember { Animatable(1f) }
+    LaunchedEffect(state.currentRep) {
+        if (state.currentRep > 0 && !reducedMotion) {
+            repBurst.snapTo(0f)
+            repBurst.animateTo(1f, tween(420))
+        }
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         Image(
@@ -93,11 +125,11 @@ fun GymScreen(
                 xp = state.progress.xp,
                 musicEnabled = state.progress.musicEnabled,
                 onToggleMusic = onToggleMusic,
+                coinDeltaEvent = state.coinDeltaEvent,
                 title = "Gimnasio Fitness 🏋️",
                 onBack = onBack
             )
 
-            // Strength Bar & Exercise Counter Card
             Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = CreamCard.copy(alpha = 0.94f),
@@ -134,7 +166,7 @@ fun GymScreen(
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     LinearProgressIndicator(
-                        progress = { strengthProgress },
+                        progress = { animatedStrength },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(10.dp)
@@ -145,7 +177,6 @@ fun GymScreen(
                 }
             }
 
-            // Tania Training Stage
             Box(
                 modifier = Modifier
                     .weight(0.48f)
@@ -157,10 +188,31 @@ fun GymScreen(
                     expression = state.avatarExpression,
                     gymExercise = state.activeExercise,
                     workoutPulse = state.workoutPulse,
+                    isFatigued = state.isFatigued,
+                    dressUpBounceTrigger = state.dressUpBounceTrigger,
                     modifier = Modifier
                         .fillMaxWidth(0.7f)
                         .fillMaxSize()
                 )
+
+                // Energy stars radiating on each rep
+                if (!reducedMotion && repBurst.value < 1f) {
+                    val p = repBurst.value
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val cx = size.width * 0.5f
+                        val cy = size.height * 0.5f
+                        for (i in 0..7) {
+                            val angle = (2 * Math.PI * i / 8).toFloat()
+                            val dist = (0.14f + p * 0.22f) * size.minDimension
+                            drawCircle(
+                                color = (if (i % 2 == 0) Color(0xFFFFD54F) else Color(0xFFB99CF7)).copy(alpha = (1f - p) * 0.9f),
+                                radius = 7f,
+                                center = Offset(cx + cos(angle) * dist, cy + sin(angle) * dist)
+                            )
+                        }
+                    }
+                }
+
                 TaniaSpeechBubble(
                     message = state.speechBubble,
                     modifier = Modifier
@@ -169,7 +221,6 @@ fun GymScreen(
                 )
             }
 
-            // Exercise Controls
             Surface(
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                 color = CreamCard.copy(alpha = 0.96f),
@@ -180,6 +231,13 @@ fun GymScreen(
             ) {
                 val active = state.activeExercise
                 if (active != null) {
+                    val animatedRepProgress by animateFloatAsState(
+                        targetValue = (state.currentRep.toFloat() / active.targetReps.toFloat()).coerceIn(0f, 1f),
+                        animationSpec = tween(if (reducedMotion) 0 else 280),
+                        label = "rep_progress"
+                    )
+                    val repBtnInteraction = remember { MutableInteractionSource() }
+
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -193,14 +251,22 @@ fun GymScreen(
                             color = WarmBrown
                         )
                         Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "Repetición ${state.currentRep} de ${active.targetReps}",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = SoftLavenderDark
-                        )
+                        AnimatedContent(
+                            targetState = state.currentRep,
+                            transitionSpec = {
+                                (fadeIn(tween(150)) + scaleIn(initialScale = 0.8f)).togetherWith(fadeOut(tween(100)))
+                            },
+                            label = "rep_counter"
+                        ) { rep ->
+                            Text(
+                                text = "Repetición $rep de ${active.targetReps}",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = SoftLavenderDark
+                            )
+                        }
                         Spacer(modifier = Modifier.height(12.dp))
                         LinearProgressIndicator(
-                            progress = { (state.currentRep.toFloat() / active.targetReps.toFloat()).coerceIn(0f, 1f) },
+                            progress = { animatedRepProgress },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(14.dp)
@@ -211,11 +277,13 @@ fun GymScreen(
                         Spacer(modifier = Modifier.height(20.dp))
                         Button(
                             onClick = onPerformRep,
+                            interactionSource = repBtnInteraction,
                             shape = RoundedCornerShape(24.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = PastelPinkDark),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(56.dp)
+                                .kawaiiInteractive(repBtnInteraction)
                                 .testTag("gym_rep_button")
                         ) {
                             Icon(Icons.Filled.FitnessCenter, contentDescription = null)
@@ -232,10 +300,15 @@ fun GymScreen(
                         modifier = Modifier.fillMaxSize()
                     ) {
                         items(GymExercise.entries) { ex ->
+                            val cardInteraction = remember { MutableInteractionSource() }
+                            val btnInteraction = remember { MutableInteractionSource() }
                             Surface(
                                 shape = RoundedCornerShape(20.dp),
                                 color = SoftLavenderLight.copy(alpha = 0.65f),
-                                border = BorderStroke(1.5.dp, SoftLavender)
+                                border = BorderStroke(1.5.dp, SoftLavender),
+                                modifier = Modifier
+                                    .hoverable(interactionSource = cardInteraction)
+                                    .kawaiiInteractive(cardInteraction, hoverLiftDp = 3.dp, pressScale = 0.99f)
                             ) {
                                 Column(
                                     modifier = Modifier.padding(12.dp),
@@ -263,10 +336,12 @@ fun GymScreen(
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Button(
                                         onClick = { onStartExercise(ex) },
+                                        interactionSource = btnInteraction,
                                         shape = RoundedCornerShape(14.dp),
                                         colors = ButtonDefaults.buttonColors(containerColor = PastelPinkDark),
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .kawaiiInteractive(btnInteraction)
                                             .testTag("start_${ex.name}")
                                     ) {
                                         Text("Comenzar")

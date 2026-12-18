@@ -1,8 +1,12 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,12 +39,14 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
@@ -49,13 +55,14 @@ import androidx.compose.ui.unit.dp
 import com.example.model.CatalogData
 import com.example.model.MakeupCategory
 import com.example.model.MakeupItem
-import com.example.model.Screen
 import com.example.ui.GameUiState
 import com.example.ui.components.KawaiiGradientBackdrop
+import com.example.ui.components.LocalReducedMotion
 import com.example.ui.components.MakeupItemPreview
 import com.example.ui.components.TaniaAvatar
 import com.example.ui.components.TaniaSpeechBubble
 import com.example.ui.components.TopHudBar
+import com.example.ui.components.kawaiiInteractive
 import com.example.ui.theme.ButterYellow
 import com.example.ui.theme.CreamBackground
 import com.example.ui.theme.CreamCard
@@ -65,6 +72,8 @@ import com.example.ui.theme.PastelPinkLight
 import com.example.ui.theme.PeachLight
 import com.example.ui.theme.PeachPastel
 import com.example.ui.theme.WarmBrown
+import kotlin.math.cos
+import kotlin.math.sin
 
 @Composable
 fun MakeupStudioScreen(
@@ -77,10 +86,19 @@ fun MakeupStudioScreen(
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
+    val reducedMotion = LocalReducedMotion.current
     var selectedCategory by remember { mutableStateOf(MakeupCategory.EYESHADOW) }
 
     val itemsInCategory = remember(selectedCategory) {
         CatalogData.makeupItems.filter { it.category == selectedCategory }
+    }
+
+    val shimmerAnim = remember { Animatable(1f) }
+    LaunchedEffect(state.dressUpBounceTrigger) {
+        if (state.dressUpBounceTrigger > 0 && !reducedMotion) {
+            shimmerAnim.snapTo(0f)
+            shimmerAnim.animateTo(1f, tween(600))
+        }
     }
 
     KawaiiGradientBackdrop(
@@ -94,11 +112,11 @@ fun MakeupStudioScreen(
                 xp = state.progress.xp,
                 musicEnabled = state.progress.musicEnabled,
                 onToggleMusic = onToggleMusic,
+                coinDeltaEvent = state.coinDeltaEvent,
                 title = "Estudio de Maquillaje 💄",
                 onBack = onBack
             )
 
-            // Zoomed Face Stage
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -122,6 +140,22 @@ fun MakeupStudioScreen(
                             dressUpBounceTrigger = state.dressUpBounceTrigger,
                             modifier = Modifier.fillMaxSize()
                         )
+                        if (!reducedMotion && shimmerAnim.value < 1f) {
+                            val p = shimmerAnim.value
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val cx = size.width * 0.5f
+                                val cy = size.height * 0.48f
+                                for (i in 0..7) {
+                                    val a = (2 * Math.PI * i / 8).toFloat()
+                                    val r = (0.16f + p * 0.16f) * size.minDimension
+                                    drawCircle(
+                                        color = Color(0xFFFF88B5).copy(alpha = (1f - p) * 0.8f),
+                                        radius = 6f,
+                                        center = Offset(cx + cos(a) * r, cy + sin(a) * r)
+                                    )
+                                }
+                            }
+                        }
                         TaniaSpeechBubble(
                             message = state.speechBubble,
                             modifier = Modifier
@@ -132,19 +166,21 @@ fun MakeupStudioScreen(
                 }
             }
 
-            // Action Buttons
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                val saveInteraction = remember { MutableInteractionSource() }
                 Button(
                     onClick = onSaveMakeup,
+                    interactionSource = saveInteraction,
                     shape = RoundedCornerShape(20.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = PastelPinkDark),
                     modifier = Modifier
                         .weight(1f)
+                        .kawaiiInteractive(saveInteraction)
                         .testTag("save_makeup_button")
                 ) {
                     Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -152,10 +188,13 @@ fun MakeupStudioScreen(
                     Text("Guardar maquillaje")
                 }
 
+                val shopInteraction = remember { MutableInteractionSource() }
                 OutlinedButton(
                     onClick = onGoToMakeupShop,
+                    interactionSource = shopInteraction,
                     shape = RoundedCornerShape(20.dp),
-                    border = BorderStroke(1.5.dp, PeachPastel)
+                    border = BorderStroke(1.5.dp, PeachPastel),
+                    modifier = Modifier.kawaiiInteractive(shopInteraction)
                 ) {
                     Icon(Icons.Filled.Storefront, contentDescription = null, tint = WarmBrown, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(4.dp))
@@ -163,7 +202,6 @@ fun MakeupStudioScreen(
                 }
             }
 
-            // Makeup Category Tabs
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -171,11 +209,14 @@ fun MakeupStudioScreen(
             ) {
                 items(MakeupCategory.entries) { cat ->
                     val selected = cat == selectedCategory
+                    val tabInteraction = remember { MutableInteractionSource() }
                     Surface(
                         onClick = { selectedCategory = cat },
+                        interactionSource = tabInteraction,
                         shape = RoundedCornerShape(18.dp),
                         color = if (selected) PastelPinkDark else CreamCard,
-                        border = BorderStroke(1.5.dp, if (selected) PastelPinkDark else PastelPink)
+                        border = BorderStroke(1.5.dp, if (selected) PastelPinkDark else PastelPink),
+                        modifier = Modifier.kawaiiInteractive(tabInteraction)
                     ) {
                         Text(
                             text = cat.label,
@@ -187,7 +228,6 @@ fun MakeupStudioScreen(
                 }
             }
 
-            // Products Palette
             Surface(
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                 color = CreamCard,
@@ -211,15 +251,18 @@ fun MakeupStudioScreen(
                             MakeupCategory.EYELASHES -> state.appearance.eyelashesId == item.id
                             MakeupCategory.LIPSTICK -> state.appearance.lipstickId == item.id
                         }
+                        val itemInteraction = remember { MutableInteractionSource() }
 
                         Surface(
                             onClick = { onSelectMakeup(item) },
+                            interactionSource = itemInteraction,
                             shape = RoundedCornerShape(18.dp),
                             color = if (equipped) PastelPinkLight else CreamBackground,
                             border = BorderStroke(
                                 width = if (equipped) 2.dp else 1.2.dp,
                                 color = if (equipped) PastelPinkDark else PeachPastel
-                            )
+                            ),
+                            modifier = Modifier.kawaiiInteractive(itemInteraction, hoverLiftDp = 3.dp)
                         ) {
                             Box(modifier = Modifier.padding(10.dp)) {
                                 Column(
@@ -228,7 +271,6 @@ fun MakeupStudioScreen(
                                 ) {
                                     MakeupItemPreview(item = item)
                                     Spacer(modifier = Modifier.height(4.dp))
-                                    // Color dot swatch
                                     Box(
                                         modifier = Modifier
                                             .size(16.dp)
@@ -263,12 +305,7 @@ fun MakeupStudioScreen(
                                             .size(20.dp)
                                             .align(Alignment.TopEnd)
                                     ) {
-                                        Icon(
-                                            Icons.Filled.Check,
-                                            contentDescription = "Aplicado",
-                                            tint = Color.White,
-                                            modifier = Modifier.padding(3.dp)
-                                        )
+                                        Icon(Icons.Filled.Check, contentDescription = "Aplicado", tint = Color.White, modifier = Modifier.padding(3.dp))
                                     }
                                 } else if (!owned) {
                                     Icon(

@@ -216,6 +216,9 @@ enum class CocktailType(
 enum class AvatarExpression {
     HAPPY,
     EXCITED,
+    SAD,
+    SHOPPING,
+    WALKING,
     WINK,
     WORKOUT,
     RELAXED,

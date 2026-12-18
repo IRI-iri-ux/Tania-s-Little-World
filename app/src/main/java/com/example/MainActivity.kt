@@ -5,10 +5,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -17,6 +21,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -28,6 +33,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.model.Screen
 import com.example.ui.GameViewModel
 import com.example.ui.components.CelebrationBurstOverlay
+import com.example.ui.components.LocalReducedMotion
+import com.example.ui.components.rememberSystemReducedMotion
 import com.example.ui.screens.BeachScreen
 import com.example.ui.screens.CollectionScreen
 import com.example.ui.screens.GymScreen
@@ -46,7 +53,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             TaniasLittleWorldTheme {
-                TaniasLittleWorldApp()
+                val reducedMotion = rememberSystemReducedMotion()
+                CompositionLocalProvider(LocalReducedMotion provides reducedMotion) {
+                    TaniasLittleWorldApp()
+                }
             }
         }
     }
@@ -58,6 +68,7 @@ fun TaniasLittleWorldApp(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
+    val reducedMotion = LocalReducedMotion.current
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -85,8 +96,22 @@ fun TaniasLittleWorldApp(
             AnimatedContent(
                 targetState = state.currentScreen,
                 transitionSpec = {
-                    (fadeIn(animationSpec = tween(240)) + scaleIn(initialScale = 0.96f, animationSpec = tween(240)))
-                        .togetherWith(fadeOut(animationSpec = tween(180)))
+                    if (reducedMotion) {
+                        fadeIn(tween(120)).togetherWith(fadeOut(tween(100)))
+                    } else {
+                        val enteringForward = targetState != Screen.HOME
+                        val enterSlide = if (enteringForward) 48 else -48
+                        val exitSlide = if (enteringForward) -36 else 36
+                        (
+                            fadeIn(tween(280, easing = FastOutSlowInEasing)) +
+                                slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) { enterSlide } +
+                                scaleIn(initialScale = 0.96f, animationSpec = tween(280))
+                            ).togetherWith(
+                            fadeOut(tween(210, easing = FastOutSlowInEasing)) +
+                                slideOutHorizontally(tween(210, easing = FastOutSlowInEasing)) { exitSlide } +
+                                scaleOut(targetScale = 0.98f, animationSpec = tween(210))
+                        )
+                    }
                 },
                 label = "screen_transition"
             ) { screen ->

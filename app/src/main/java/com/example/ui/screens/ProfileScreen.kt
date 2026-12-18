@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import com.example.model.CatalogData
 import com.example.ui.GameUiState
 import com.example.ui.components.KawaiiGradientBackdrop
+import com.example.ui.components.LocalReducedMotion
 import com.example.ui.components.TaniaAvatar
 import com.example.ui.components.TopHudBar
 import com.example.ui.theme.ButterYellow
@@ -62,8 +66,14 @@ fun ProfileScreen(
 ) {
     BackHandler(onBack = onBack)
 
+    val reducedMotion = LocalReducedMotion.current
     val xpNeeded = state.progress.level * 100
     val xpFraction = (state.progress.xp.toFloat() / xpNeeded.toFloat()).coerceIn(0f, 1f)
+    val animatedXpFraction by animateFloatAsState(
+        targetValue = xpFraction,
+        animationSpec = tween(if (reducedMotion) 0 else 550),
+        label = "profile_xp"
+    )
 
     val clothesPurchased = (
         CatalogData.tops.count { !it.isStarter && state.ownedIds.contains(it.id) } +
@@ -86,6 +96,7 @@ fun ProfileScreen(
                 xp = state.progress.xp,
                 musicEnabled = state.progress.musicEnabled,
                 onToggleMusic = onToggleMusic,
+                coinDeltaEvent = state.coinDeltaEvent,
                 title = "Perfil de Tania 💗",
                 onBack = onBack
             )
@@ -135,7 +146,7 @@ fun ProfileScreen(
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         LinearProgressIndicator(
-                            progress = { xpFraction },
+                            progress = { animatedXpFraction },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(12.dp)

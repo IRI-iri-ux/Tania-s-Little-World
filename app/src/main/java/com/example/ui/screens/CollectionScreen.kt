@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,6 +55,7 @@ import com.example.ui.components.ShoeItemPreview
 import com.example.ui.components.TaniaAvatar
 import com.example.ui.components.TopHudBar
 import com.example.ui.components.TopItemPreview
+import com.example.ui.components.kawaiiInteractive
 import com.example.ui.theme.CreamBackground
 import com.example.ui.theme.CreamCard
 import com.example.ui.theme.PastelPink
@@ -94,6 +96,7 @@ fun CollectionScreen(
                 xp = state.progress.xp,
                 musicEnabled = state.progress.musicEnabled,
                 onToggleMusic = onToggleMusic,
+                coinDeltaEvent = state.coinDeltaEvent,
                 title = "Mi Colección 🛍️",
                 onBack = onBack
             )
@@ -104,11 +107,14 @@ fun CollectionScreen(
             ) {
                 items(CollectionTab.entries) { tab ->
                     val selected = tab == selectedTab
+                    val tabInteraction = remember { MutableInteractionSource() }
                     Surface(
                         onClick = { selectedTab = tab },
+                        interactionSource = tabInteraction,
                         shape = RoundedCornerShape(18.dp),
                         color = if (selected) PastelPinkDark else CreamCard,
-                        border = BorderStroke(1.5.dp, if (selected) PastelPinkDark else SoftLavender)
+                        border = BorderStroke(1.5.dp, if (selected) PastelPinkDark else SoftLavender),
+                        modifier = Modifier.kawaiiInteractive(tabInteraction)
                     ) {
                         Text(
                             text = tab.label,
@@ -176,10 +182,13 @@ fun CollectionScreen(
                                                 color = WarmBrown.copy(alpha = 0.78f)
                                             )
                                         }
+                                        val useInteraction = remember { MutableInteractionSource() }
                                         Button(
                                             onClick = { onApplyOutfit(outfit) },
+                                            interactionSource = useInteraction,
                                             shape = RoundedCornerShape(14.dp),
-                                            colors = ButtonDefaults.buttonColors(containerColor = PastelPinkDark)
+                                            colors = ButtonDefaults.buttonColors(containerColor = PastelPinkDark),
+                                            modifier = Modifier.kawaiiInteractive(useInteraction)
                                         ) {
                                             Text("Usar")
                                         }

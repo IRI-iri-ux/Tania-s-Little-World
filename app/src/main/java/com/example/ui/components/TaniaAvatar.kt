@@ -1,6 +1,9 @@
 package com.example.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -12,7 +15,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -24,8 +29,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.withTransform
 import com.example.model.AccessoryVisualType
 import com.example.model.AvatarExpression
@@ -35,7 +38,6 @@ import com.example.model.BottomStyle
 import com.example.model.CatalogData
 import com.example.model.CocktailType
 import com.example.model.GymExercise
-import com.example.model.HairColor
 import com.example.model.HairStyle
 import com.example.model.LashStyle
 import com.example.model.ShoeStyle
@@ -61,44 +63,97 @@ fun TaniaAvatar(
     expression: AvatarExpression = AvatarExpression.HAPPY,
     gymExercise: GymExercise? = null,
     workoutPulse: Float = 0f,
+    isFatigued: Boolean = false,
     beachActivity: BeachActivity = BeachActivity.IDLE,
     beachPose: BeachPose = BeachPose.PEACE,
     cocktailType: CocktailType? = null,
+    sipDrinkTrigger: Int = 0,
     dressUpBounceTrigger: Int = 0
 ) {
-    val infinite = rememberInfiniteTransition(label = "tania_idle")
-    val idleBreath by infinite.animateFloat(
+    val reducedMotion = LocalReducedMotion.current
+    val infinite = rememberInfiniteTransition(label = "tania_living")
+
+    // Natural breathing
+    val rawBreath by infinite.animateFloat(
         initialValue = -1f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(1900, easing = FastOutSlowInEasing),
+            animation = tween(2100, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "breath"
     )
+    // Gentle standing body & hair sway
+    val rawSway by infinite.animateFloat(
+        initialValue = -1f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2800, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "sway"
+    )
+    // Subtle head micro-motion
+    val rawHeadTilt by infinite.animateFloat(
+        initialValue = -1.6f,
+        targetValue = 1.6f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(3300, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "head_tilt"
+    )
+    // Periodic natural eye blink
     val blinkPhase by infinite.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(4000),
+            animation = tween(3900, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "blink"
     )
+    // Swimming & cardio cyclic wave
     val swimWave by infinite.animateFloat(
         initialValue = 0f,
         targetValue = (2 * PI).toFloat(),
         animationSpec = infiniteRepeatable(
-            animation = tween(1600, easing = FastOutSlowInEasing),
+            animation = tween(1400, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "swim"
     )
 
-    val bounceScale by animateFloatAsState(
-        targetValue = if (dressUpBounceTrigger % 2 == 1) 1.035f else 1.0f,
-        animationSpec = spring(dampingRatio = 0.45f, stiffness = 360f),
-        label = "dress_bounce"
+    val idleBreath = if (reducedMotion) 0f else rawBreath
+    val hairSway = if (reducedMotion) 0f else rawSway
+    val headTilt = if (reducedMotion) 0f else rawHeadTilt
+
+    // Happy / dress-up hop animation
+    val hopAnim = remember { Animatable(0f) }
+    LaunchedEffect(dressUpBounceTrigger) {
+        if (dressUpBounceTrigger > 0 && !reducedMotion) {
+            hopAnim.snapTo(0f)
+            hopAnim.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = 360f))
+            hopAnim.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 300f))
+        }
+    }
+
+    // Cocktail sipping arm animation
+    val sipAnim = remember { Animatable(0f) }
+    LaunchedEffect(sipDrinkTrigger) {
+        if (sipDrinkTrigger > 0 && !reducedMotion) {
+            sipAnim.snapTo(0f)
+            sipAnim.animateTo(1f, tween(340, easing = FastOutSlowInEasing))
+            sipAnim.animateTo(0.85f, tween(500))
+            sipAnim.animateTo(0f, tween(380, easing = FastOutSlowInEasing))
+        }
+    }
+
+    // Smooth workout kinematic interpolation
+    val smoothWorkout by animateFloatAsState(
+        targetValue = if (reducedMotion) 0f else workoutPulse,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 320f),
+        label = "workout_smooth"
     )
 
     val top = CatalogData.findTop(appearance.topId)
@@ -113,7 +168,31 @@ fun TaniaAvatar(
     val eyelashes = CatalogData.findMakeup(appearance.eyelashesId)
     val lipstick = CatalogData.findMakeup(appearance.lipstickId)
 
-    val isBlinking = blinkPhase > 0.945f && expression != AvatarExpression.WINK
+    // Progressive color & intensity transitions for clothes, hair, and makeup!
+    val animHairBase by animateColorAsState(appearance.hairColor.baseColor, tween(360), label = "hair_b")
+    val animHairShade by animateColorAsState(appearance.hairColor.shadeColor, tween(360), label = "hair_s")
+    val animHairHigh by animateColorAsState(appearance.hairColor.highlightColor, tween(360), label = "hair_h")
+
+    val animTopPrimary by animateColorAsState(top.primaryColor, tween(320), label = "top_p")
+    val animTopAccent by animateColorAsState(top.accentColor, tween(320), label = "top_a")
+    val animBotPrimary by animateColorAsState(bottom.primaryColor, tween(320), label = "bot_p")
+    val animBotAccent by animateColorAsState(bottom.accentColor, tween(320), label = "bot_a")
+    val animShoePrimary by animateColorAsState(shoes.primaryColor, tween(320), label = "shoe_p")
+    val animShoeAccent by animateColorAsState(shoes.accentColor, tween(320), label = "shoe_a")
+
+    val animEyeshadow by animateColorAsState(eyeshadow.color, tween(380), label = "eye_c")
+    val animEyeshadowSec by animateColorAsState(eyeshadow.secondaryColor, tween(380), label = "eye_s")
+    val animEyeshadowAlpha by animateFloatAsState(eyeshadow.intensity, tween(380), label = "eye_i")
+
+    val animBlush by animateColorAsState(blush.color, tween(380), label = "blush_c")
+    val animBlushAlpha by animateFloatAsState(blush.intensity, tween(380), label = "blush_i")
+
+    val animLashColor by animateColorAsState(eyelashes.color, tween(350), label = "lash_c")
+    val animLipColor by animateColorAsState(lipstick.color, tween(380), label = "lip_c")
+    val animLipHigh by animateColorAsState(lipstick.secondaryColor, tween(380), label = "lip_h")
+    val animLipAlpha by animateFloatAsState(lipstick.intensity, tween(380), label = "lip_i")
+
+    val isBlinking = blinkPhase > 0.945f && expression != AvatarExpression.WINK && expression != AvatarExpression.RELAXED
 
     Box(modifier = modifier) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -121,72 +200,108 @@ fun TaniaAvatar(
             val h = size.height
             val unit = minOf(w, h) * 0.01f
 
+            // Beach Sunbathing hammock/lounger + sunbeams
             if (beachActivity == BeachActivity.SUNBATHING && !faceZoom) {
-                drawBeachLounger(w, h, unit)
+                drawBeachLounger(w, h, unit, idleBreath)
+            }
+
+            // Yoga mat when doing pushups or crunches
+            if ((gymExercise == GymExercise.PUSHUPS || gymExercise == GymExercise.CRUNCHES) && !faceZoom) {
+                drawRoundRect(
+                    color = Color(0xFFD9C2FF),
+                    topLeft = Offset(w * 0.14f, h * 0.80f),
+                    size = Size(w * 0.72f, unit * 8f),
+                    cornerRadius = CornerRadius(unit * 4f)
+                )
+                drawRoundRect(
+                    color = OutlineColor,
+                    topLeft = Offset(w * 0.14f, h * 0.80f),
+                    size = Size(w * 0.72f, unit * 8f),
+                    cornerRadius = CornerRadius(unit * 4f),
+                    style = Stroke(unit * 0.75f)
+                )
             }
 
             withTransform({
                 if (faceZoom) {
                     scale(scaleX = 1.92f, scaleY = 1.92f, pivot = Offset(w * 0.5f, h * 0.30f))
-                    translate(left = 0f, top = h * 0.14f)
+                    translate(left = 0f, top = h * 0.14f + idleBreath * unit * 0.3f)
                 } else {
-                    scale(scaleX = bounceScale, scaleY = bounceScale, pivot = Offset(w * 0.5f, h * 0.65f))
+                    val hopOffsetY = -hopAnim.value * unit * 5.2f
+                    val hopStretch = 1f + hopAnim.value * 0.04f
+                    scale(scaleX = 2f - hopStretch, scaleY = hopStretch, pivot = Offset(w * 0.5f, h * 0.88f))
+                    translate(left = 0f, top = hopOffsetY)
                 }
 
                 when {
                     gymExercise == GymExercise.SQUATS -> {
-                        translate(left = 0f, top = workoutPulse * unit * 6.5f)
+                        translate(left = 0f, top = smoothWorkout * unit * 6.5f)
                     }
                     gymExercise == GymExercise.PUSHUPS -> {
-                        rotate(degrees = 14f, pivot = Offset(w * 0.5f, h * 0.72f))
-                        translate(left = 0f, top = workoutPulse * unit * 5f + unit * 6f)
+                        rotate(degrees = 26f, pivot = Offset(w * 0.5f, h * 0.72f))
+                        translate(left = 0f, top = smoothWorkout * unit * 5.5f + unit * 7f)
                     }
                     gymExercise == GymExercise.CRUNCHES -> {
-                        rotate(degrees = -16f + workoutPulse * 14f, pivot = Offset(w * 0.5f, h * 0.76f))
+                        rotate(degrees = -22f + smoothWorkout * 18f, pivot = Offset(w * 0.5f, h * 0.76f))
+                        translate(left = 0f, top = unit * 6f)
                     }
                     gymExercise == GymExercise.CARDIO -> {
-                        translate(left = 0f, top = -workoutPulse * unit * 9f)
+                        val runBounce = kotlin.math.abs(sin(swimWave)) * unit * 4.5f + smoothWorkout * unit * 5f
+                        translate(left = sin(swimWave * 0.5f) * unit * 1.8f, top = -runBounce)
+                    }
+                    expression == AvatarExpression.WALKING -> {
+                        val walkBob = kotlin.math.abs(sin(swimWave * 1.4f)) * unit * 3.2f
+                        translate(left = sin(swimWave * 0.7f) * unit * 2.5f, top = -walkBob)
                     }
                     beachActivity == BeachActivity.SUNBATHING -> {
-                        rotate(degrees = -12f, pivot = Offset(w * 0.5f, h * 0.6f))
-                        translate(left = 0f, top = unit * 4f + idleBreath * unit * 0.5f)
+                        rotate(degrees = -14f, pivot = Offset(w * 0.5f, h * 0.6f))
+                        translate(left = 0f, top = unit * 4.5f + idleBreath * unit * 0.8f)
                     }
                     beachActivity == BeachActivity.SWIMMING -> {
-                        translate(left = sin(swimWave) * unit * 2.5f, top = unit * 6f + cos(swimWave) * unit * 1.4f)
+                        translate(left = sin(swimWave) * unit * 3f, top = unit * 6f + cos(swimWave) * unit * 1.6f)
                     }
                     beachActivity == BeachActivity.PHOTO_MODE && beachPose == BeachPose.JUMP -> {
-                        translate(left = 0f, top = -unit * 5f + idleBreath * unit * 1.5f)
+                        translate(left = 0f, top = -unit * 5.5f + idleBreath * unit * 1.8f)
                     }
                     else -> {
+                        // Gentle standing sway + breathing
+                        rotate(degrees = hairSway * 0.9f, pivot = Offset(w * 0.5f, h * 0.88f))
                         translate(left = 0f, top = idleBreath * unit * 0.75f)
                     }
                 }
             }) {
-                // Proportions closely calibrated to Tania's chibi reference drawing
                 val cx = w * 0.5f
                 val headCenterY = h * 0.305f
                 val headRx = unit * 25.0f
                 val headRy = unit * 20.4f
 
-                // Soft ground shadow
                 if (!faceZoom && beachActivity != BeachActivity.SWIMMING && beachActivity != BeachActivity.SUNBATHING) {
+                    val shadowScale = (1f - hopAnim.value * 0.16f).coerceIn(0.75f, 1.1f)
                     drawOval(
                         color = Color(0x225D4037),
-                        topLeft = Offset(cx - unit * 16f, h * 0.905f),
-                        size = Size(unit * 32f, unit * 4.8f)
+                        topLeft = Offset(cx - unit * 16f * shadowScale, h * 0.905f),
+                        size = Size(unit * 32f * shadowScale, unit * 4.8f)
                     )
                 }
 
-                // 1. Back Hair Layer (wide flowing silhouette behind shoulders with pointed tips)
-                drawBackHair(
-                    cx = cx,
-                    headY = headCenterY,
-                    headRx = headRx,
-                    headRy = headRy,
-                    unit = unit,
-                    style = appearance.hairStyle,
-                    color = appearance.hairColor
-                )
+                // 1. Back Hair Layer with subtle sway
+                withTransform({
+                    rotate(
+                        degrees = hairSway * 1.8f,
+                        pivot = Offset(cx, headCenterY - headRy * 0.3f)
+                    )
+                }) {
+                    drawBackHair(
+                        cx = cx,
+                        headY = headCenterY,
+                        headRx = headRx,
+                        headRy = headRy,
+                        unit = unit,
+                        style = appearance.hairStyle,
+                        baseColor = animHairBase,
+                        shadeColor = animHairShade
+                    )
+                }
 
                 // 2. Mini Backpack behind shoulders if equipped
                 if (!faceZoom && bag?.visualType == AccessoryVisualType.MINI_BACKPACK) {
@@ -205,27 +320,35 @@ fun TaniaAvatar(
                     )
                 }
 
-                // 3. Body (Neck, Jeans/Skirt, Shoes, Sleeves, Sweater/Top)
+                // 3. Body & Outfit with smooth color transitions and exercise/walk kinematics
                 if (!faceZoom) {
                     drawBodyAndOutfit(
                         cx = cx,
                         h = h,
                         unit = unit,
-                        top = top,
-                        bottom = bottom,
-                        shoes = shoes,
+                        topStyle = top.style,
+                        topPrimary = animTopPrimary,
+                        topAccent = animTopAccent,
+                        bottomStyle = bottom.style,
+                        botPrimary = animBotPrimary,
+                        botAccent = animBotAccent,
+                        shoeStyle = shoes.style,
+                        shoePrimary = animShoePrimary,
+                        shoeAccent = animShoeAccent,
                         jewelry = jewelry,
                         techHand = techHand,
                         bag = bag,
                         gymExercise = gymExercise,
-                        workoutPulse = workoutPulse,
+                        workoutPulse = smoothWorkout,
+                        isWalking = expression == AvatarExpression.WALKING,
                         beachActivity = beachActivity,
                         beachPose = beachPose,
                         cocktailType = cocktailType,
-                        swimWave = swimWave
+                        sipProgress = sipAnim.value,
+                        swimWave = swimWave,
+                        idleBreath = idleBreath
                     )
                 } else {
-                    // Neck & sweater collar in face zoom
                     drawRoundRect(
                         color = SkinBase,
                         topLeft = Offset(cx - unit * 4.2f, headCenterY + headRy - unit * 2.5f),
@@ -233,7 +356,7 @@ fun TaniaAvatar(
                         cornerRadius = CornerRadius(unit * 3f)
                     )
                     drawRoundRect(
-                        color = top.primaryColor,
+                        color = animTopPrimary,
                         topLeft = Offset(cx - unit * 15f, headCenterY + headRy + unit * 3.5f),
                         size = Size(unit * 30f, unit * 15f),
                         cornerRadius = CornerRadius(unit * 6f)
@@ -259,64 +382,76 @@ fun TaniaAvatar(
                     drawCircle(color = jewelry.accentColor, radius = unit * 1.4f, center = Offset(cx, neckY + unit * 2.6f))
                 }
 
-                // 5. Head & Right Ear (matching reference: left ear tucked under hair, right ear peeking!)
-                drawHeadAndRightEar(cx, headCenterY, headRx, headRy, unit, jewelry)
-
-                // 6. Face & Makeup (Large olive-green eyes, rosy hash blush, sweet smile)
-                val effectiveExpr = when {
-                    beachActivity == BeachActivity.SUNBATHING -> AvatarExpression.RELAXED
-                    beachActivity == BeachActivity.COCKTAIL -> AvatarExpression.SIPPING
-                    beachActivity == BeachActivity.PHOTO_MODE && beachPose == BeachPose.STAR -> AvatarExpression.WINK
-                    gymExercise != null -> AvatarExpression.WORKOUT
-                    else -> expression
+                // 5-8. Head, Face, Bangs & Head Accessories with subtle natural head tilt
+                val stateHeadTilt = when (expression) {
+                    AvatarExpression.SAD -> -3.5f
+                    AvatarExpression.SHOPPING -> 3.0f
+                    AvatarExpression.EXCITED -> headTilt * 1.4f
+                    else -> headTilt
                 }
-                drawFaceAndMakeup(
-                    cx = cx,
-                    headY = headCenterY,
-                    headRx = headRx,
-                    headRy = headRy,
-                    unit = unit,
-                    hairColor = appearance.hairColor,
-                    eyeshadowColor = eyeshadow.color,
-                    eyeshadowSecondary = eyeshadow.secondaryColor,
-                    eyeshadowIntensity = eyeshadow.intensity,
-                    blushColor = blush.color,
-                    blushIntensity = blush.intensity,
-                    lashStyle = eyelashes.lashStyle,
-                    lashColor = eyelashes.color,
-                    lipColor = lipstick.color,
-                    lipHighlight = lipstick.secondaryColor,
-                    lipIntensity = lipstick.intensity,
-                    expression = effectiveExpr,
-                    isBlinking = isBlinking
-                )
+                withTransform({
+                    rotate(degrees = stateHeadTilt, pivot = Offset(cx, headCenterY + headRy * 0.8f))
+                }) {
+                    drawHeadAndRightEar(cx, headCenterY, headRx, headRy, unit, jewelry)
 
-                // 7. Front Hair: Crown dome + side-swept bangs + framing side locks + glossy highlights
-                drawFrontHair(
-                    cx = cx,
-                    headY = headCenterY,
-                    headRx = headRx,
-                    headRy = headRy,
-                    unit = unit,
-                    style = appearance.hairStyle,
-                    color = appearance.hairColor
-                )
-
-                // 8. Head / Eyewear / Audio Accessories
-                if (eyewear != null) {
-                    drawEyewearOrAudio(
+                    val effectiveExpr = when {
+                        beachActivity == BeachActivity.SUNBATHING -> AvatarExpression.RELAXED
+                        beachActivity == BeachActivity.COCKTAIL && sipAnim.value > 0.25f -> AvatarExpression.SIPPING
+                        beachActivity == BeachActivity.PHOTO_MODE && beachPose == BeachPose.STAR -> AvatarExpression.WINK
+                        gymExercise != null -> AvatarExpression.WORKOUT
+                        else -> expression
+                    }
+                    drawFaceAndMakeup(
                         cx = cx,
                         headY = headCenterY,
                         headRx = headRx,
                         headRy = headRy,
                         unit = unit,
-                        type = eyewear.visualType,
-                        primary = eyewear.primaryColor,
-                        accent = eyewear.accentColor
+                        hairShadeColor = animHairShade,
+                        eyeshadowColor = animEyeshadow,
+                        eyeshadowSecondary = animEyeshadowSec,
+                        eyeshadowIntensity = animEyeshadowAlpha,
+                        blushColor = animBlush,
+                        blushIntensity = animBlushAlpha,
+                        lashStyle = eyelashes.lashStyle,
+                        lashColor = animLashColor,
+                        lipColor = animLipColor,
+                        lipHighlight = animLipHigh,
+                        lipIntensity = animLipAlpha,
+                        expression = effectiveExpr,
+                        isBlinking = isBlinking,
+                        isFatigued = isFatigued
                     )
+
+                    drawFrontHair(
+                        cx = cx,
+                        headY = headCenterY,
+                        headRx = headRx,
+                        headRy = headRy,
+                        unit = unit,
+                        style = appearance.hairStyle,
+                        baseColor = animHairBase,
+                        shadeColor = animHairShade,
+                        highlightColor = animHairHigh,
+                        hairSway = hairSway
+                    )
+
+                    if (eyewear != null) {
+                        drawEyewearOrAudio(
+                            cx = cx,
+                            headY = headCenterY,
+                            headRx = headRx,
+                            headRy = headRy,
+                            unit = unit,
+                            type = eyewear.visualType,
+                            primary = eyewear.primaryColor,
+                            accent = eyewear.accentColor
+                        )
+                    }
                 }
             }
 
+            // Swimming water waves & animated splash droplets
             if (beachActivity == BeachActivity.SWIMMING && !faceZoom) {
                 drawBeachWaterOverlay(w, h, unit, swimWave)
             }
@@ -324,23 +459,23 @@ fun TaniaAvatar(
     }
 }
 
-private fun DrawScope.drawBeachLounger(w: Float, h: Float, unit: Float) {
+private fun DrawScope.drawBeachLounger(w: Float, h: Float, unit: Float, breath: Float) {
     val cx = w * 0.5f
     drawRoundRect(
         color = Color(0xFFFFD6E8),
-        topLeft = Offset(cx - unit * 28f, h * 0.68f),
+        topLeft = Offset(cx - unit * 28f, h * 0.68f + breath * unit * 0.3f),
         size = Size(unit * 56f, unit * 18f),
         cornerRadius = CornerRadius(unit * 6f)
     )
     drawRoundRect(
         color = Color(0xFFFFE999),
-        topLeft = Offset(cx - unit * 25f, h * 0.70f),
+        topLeft = Offset(cx - unit * 25f, h * 0.70f + breath * unit * 0.3f),
         size = Size(unit * 50f, unit * 14f),
         cornerRadius = CornerRadius(unit * 4f)
     )
     drawRoundRect(
         color = OutlineColor,
-        topLeft = Offset(cx - unit * 28f, h * 0.68f),
+        topLeft = Offset(cx - unit * 28f, h * 0.68f + breath * unit * 0.3f),
         size = Size(unit * 56f, unit * 18f),
         cornerRadius = CornerRadius(unit * 6f),
         style = Stroke(width = unit * 0.85f)
@@ -352,10 +487,10 @@ private fun DrawScope.drawBeachWaterOverlay(w: Float, h: Float, unit: Float, pha
     val path = Path().apply {
         moveTo(0f, h)
         lineTo(0f, waterTop)
-        val segments = 12
+        val segments = 14
         for (i in 0..segments) {
             val x = w * i / segments
-            val y = waterTop + sin(phase + i * 0.9f) * unit * 2.2f
+            val y = waterTop + sin(phase + i * 0.85f) * unit * 2.4f
             lineTo(x, y)
         }
         lineTo(w, h)
@@ -367,11 +502,22 @@ private fun DrawScope.drawBeachWaterOverlay(w: Float, h: Float, unit: Float, pha
     )
     for (i in 0..6) {
         val fx = w * (0.1f + i * 0.14f)
-        val fy = waterTop + sin(phase + i * 1.1f) * unit * 2f + unit * 1.5f
+        val fy = waterTop + sin(phase + i * 1.1f) * unit * 2.2f + unit * 1.5f
         drawOval(
             color = Color(0xCCFFFFFF),
             topLeft = Offset(fx, fy),
             size = Size(unit * 6f, unit * 1.5f)
+        )
+    }
+    // Splash droplets
+    for (s in 0..4) {
+        val splashProgress = ((phase + s * 1.25f) % (2 * PI).toFloat()) / (2 * PI).toFloat()
+        val sx = w * (0.28f + s * 0.11f)
+        val sy = waterTop - sin(splashProgress * PI.toFloat()) * unit * 7.5f
+        drawCircle(
+            color = Color.White.copy(alpha = (1f - splashProgress) * 0.85f),
+            radius = unit * 1.1f,
+            center = Offset(sx, sy)
         )
     }
 }
@@ -383,7 +529,8 @@ private fun DrawScope.drawBackHair(
     headRy: Float,
     unit: Float,
     style: HairStyle,
-    color: HairColor
+    baseColor: Color,
+    shadeColor: Color
 ) {
     val strokeW = unit * 1.0f
     when (style) {
@@ -392,7 +539,6 @@ private fun DrawScope.drawBackHair(
             val spread = if (style == HairStyle.LONG_WAVY) headRx * 1.24f else headRx * 1.16f
             val path = Path().apply {
                 moveTo(cx - headRx * 1.02f, headY - headRy * 0.18f)
-                // Left back hair sweeping smoothly out and down to tapered anime tips
                 cubicTo(
                     cx - spread * 1.12f, headY + headRy * 0.5f,
                     cx - spread * 1.16f, hairBottom - unit * 6f,
@@ -410,19 +556,18 @@ private fun DrawScope.drawBackHair(
                 )
                 close()
             }
-            drawPath(path, brush = Brush.verticalGradient(listOf(color.baseColor, color.shadeColor)))
+            drawPath(path, brush = Brush.verticalGradient(listOf(baseColor, shadeColor)))
             drawPath(path, color = OutlineColor, style = Stroke(width = strokeW, join = StrokeJoin.Round))
 
-            // Subtle strand lines inside back hair
             drawLine(
-                color = color.shadeColor,
+                color = shadeColor,
                 start = Offset(cx - spread * 0.74f, headY + headRy * 0.95f),
                 end = Offset(cx - spread * 0.72f, hairBottom - unit * 2.5f),
                 strokeWidth = unit * 0.6f,
                 cap = StrokeCap.Round
             )
             drawLine(
-                color = color.shadeColor,
+                color = shadeColor,
                 start = Offset(cx + spread * 0.76f, headY + headRy * 0.95f),
                 end = Offset(cx + spread * 0.78f, hairBottom - unit * 2f),
                 strokeWidth = unit * 0.6f,
@@ -445,14 +590,14 @@ private fun DrawScope.drawBackHair(
                         quadraticTo(anchorX + dir * unit * 2f, anchorY + tailLen - unit * 5f, anchorX, anchorY + unit * 8f)
                         close()
                     }
-                    drawPath(tailPath, brush = Brush.verticalGradient(listOf(color.baseColor, color.shadeColor)))
+                    drawPath(tailPath, brush = Brush.verticalGradient(listOf(baseColor, shadeColor)))
                     drawPath(tailPath, color = OutlineColor, style = Stroke(width = strokeW, join = StrokeJoin.Round))
                 } else {
                     for (seg in 0..3) {
                         val sy = anchorY + unit * 3f + seg * unit * 7.5f
                         val sx = anchorX + dir * (unit * 5.2f + (seg % 2) * unit * 1.2f)
                         drawOval(
-                            color = if (seg % 2 == 0) color.baseColor else color.shadeColor,
+                            color = if (seg % 2 == 0) baseColor else shadeColor,
                             topLeft = Offset(sx - unit * 3.8f, sy),
                             size = Size(unit * 7.6f, unit * 8.5f)
                         )
@@ -469,7 +614,7 @@ private fun DrawScope.drawBackHair(
             }
         }
         HairStyle.HIGH_BUN -> {
-            drawCircle(color = color.baseColor, radius = unit * 9.5f, center = Offset(cx, headY - headRy * 1.15f))
+            drawCircle(color = baseColor, radius = unit * 9.5f, center = Offset(cx, headY - headRy * 1.15f))
             drawCircle(color = OutlineColor, radius = unit * 9.5f, center = Offset(cx, headY - headRy * 1.15f), style = Stroke(strokeW))
             drawRoundRect(
                 color = Color(0xFFFF9EC4),
@@ -482,7 +627,7 @@ private fun DrawScope.drawBackHair(
             listOf(-1f, 1f).forEach { dir ->
                 val bx = cx + dir * headRx * 0.72f
                 val by = headY - headRy * 0.94f
-                drawCircle(color = color.baseColor, radius = unit * 7.5f, center = Offset(bx, by))
+                drawCircle(color = baseColor, radius = unit * 7.5f, center = Offset(bx, by))
                 drawCircle(color = OutlineColor, radius = unit * 7.5f, center = Offset(bx, by), style = Stroke(strokeW))
                 drawCircle(color = Color(0xFFD5BEFF), radius = unit * 2.2f, center = Offset(bx - dir * unit * 2.5f, by + unit * 4.5f))
             }
@@ -495,7 +640,7 @@ private fun DrawScope.drawBackHair(
                 quadraticTo(cx + headRx * 1.2f, headY + headRy * 0.95f, cx + headRx * 1.0f, headY - headRy * 0.2f)
                 close()
             }
-            drawPath(bobPath, brush = Brush.verticalGradient(listOf(color.baseColor, color.shadeColor)))
+            drawPath(bobPath, brush = Brush.verticalGradient(listOf(baseColor, shadeColor)))
             drawPath(bobPath, color = OutlineColor, style = Stroke(width = strokeW, join = StrokeJoin.Round))
         }
     }
@@ -505,25 +650,46 @@ private fun DrawScope.drawBodyAndOutfit(
     cx: Float,
     h: Float,
     unit: Float,
-    top: com.example.model.TopItem,
-    bottom: com.example.model.BottomItem,
-    shoes: com.example.model.ShoeItem,
+    topStyle: TopStyle,
+    topPrimary: Color,
+    topAccent: Color,
+    bottomStyle: BottomStyle,
+    botPrimary: Color,
+    botAccent: Color,
+    shoeStyle: ShoeStyle,
+    shoePrimary: Color,
+    shoeAccent: Color,
     jewelry: com.example.model.AccessoryItem?,
     techHand: com.example.model.AccessoryItem?,
     bag: com.example.model.AccessoryItem?,
     gymExercise: GymExercise?,
     workoutPulse: Float,
+    isWalking: Boolean,
     beachActivity: BeachActivity,
     beachPose: BeachPose,
     cocktailType: CocktailType?,
-    swimWave: Float
+    sipProgress: Float,
+    swimWave: Float,
+    idleBreath: Float
 ) {
     val strokeW = unit * 0.95f
     val neckTop = h * 0.495f
-    val waistY = h * 0.675f
-    val feetY = h * 0.87f
+    val squatBend = if (gymExercise == GymExercise.SQUATS) workoutPulse * unit * 3.5f else 0f
+    val waistY = h * 0.675f + idleBreath * unit * 0.35f
+    val feetY = h * 0.87f - squatBend * 0.5f
 
-    // Neck with soft chin shadow
+    // Stride offsets for walking / running cardio
+    val leftLegLift = when {
+        gymExercise == GymExercise.CARDIO -> sin(swimWave * 1.8f).coerceAtLeast(0f) * unit * 4.5f
+        isWalking -> sin(swimWave * 1.4f).coerceAtLeast(0f) * unit * 3.2f
+        else -> 0f
+    }
+    val rightLegLift = when {
+        gymExercise == GymExercise.CARDIO -> (-sin(swimWave * 1.8f)).coerceAtLeast(0f) * unit * 4.5f
+        isWalking -> (-sin(swimWave * 1.4f)).coerceAtLeast(0f) * unit * 3.2f
+        else -> 0f
+    }
+
     drawRoundRect(
         color = SkinBase,
         topLeft = Offset(cx - unit * 3.6f, neckTop - unit * 1.8f),
@@ -536,60 +702,54 @@ private fun DrawScope.drawBodyAndOutfit(
         size = Size(unit * 7.0f, unit * 2.5f)
     )
 
-    // Legs (bare skin base)
-    val leftLegX = cx - unit * 5.3f
-    val rightLegX = cx + unit * 5.3f
+    // Legs
+    val leftLegX = cx - unit * 5.3f - squatBend * 0.4f
+    val rightLegX = cx + unit * 5.3f + squatBend * 0.4f
     val legWidth = unit * 6.5f
-    listOf(leftLegX, rightLegX).forEach { lx ->
+    listOf(Pair(leftLegX, leftLegLift), Pair(rightLegX, rightLegLift)).forEach { (lx, lift) ->
         drawRoundRect(
             color = SkinBase,
             topLeft = Offset(lx - legWidth * 0.42f, waistY),
-            size = Size(legWidth * 0.84f, feetY - waistY + unit * 1.8f),
+            size = Size(legWidth * 0.84f, (feetY - lift) - waistY + unit * 1.8f),
             cornerRadius = CornerRadius(unit * 2.2f)
         )
         drawRoundRect(
             color = OutlineColor,
             topLeft = Offset(lx - legWidth * 0.42f, waistY),
-            size = Size(legWidth * 0.84f, feetY - waistY + unit * 1.8f),
+            size = Size(legWidth * 0.84f, (feetY - lift) - waistY + unit * 1.8f),
             cornerRadius = CornerRadius(unit * 2.2f),
             style = Stroke(width = strokeW * 0.85f)
         )
     }
 
     // Bottom clothing
-    when (bottom.style) {
+    when (bottomStyle) {
         BottomStyle.JEANS, BottomStyle.WIDE_PANTS, BottomStyle.SPORT_LEGGINGS -> {
-            val wMul = if (bottom.style == BottomStyle.WIDE_PANTS) 1.24f else 1.16f
-            val pantLen = feetY - waistY + unit * 1.0f
-            // Relaxed straight-leg chibi pants silhouette (like reference gray jeans!)
+            val wMul = if (bottomStyle == BottomStyle.WIDE_PANTS) 1.24f else 1.16f
             val pantsPath = Path().apply {
                 moveTo(cx - unit * 10.6f, waistY - unit * 1.4f)
                 lineTo(cx + unit * 10.6f, waistY - unit * 1.4f)
                 lineTo(cx + unit * 11.4f, waistY + unit * 4.5f)
-                lineTo(cx + unit * 9.8f * wMul * 0.9f, feetY + unit * 0.6f)
-                lineTo(cx + unit * 1.4f, feetY + unit * 0.6f)
+                lineTo(cx + unit * 9.8f * wMul * 0.9f + squatBend * 0.4f, feetY - rightLegLift + unit * 0.6f)
+                lineTo(cx + unit * 1.4f + squatBend * 0.2f, feetY - rightLegLift + unit * 0.6f)
                 lineTo(cx, waistY + unit * 7.8f)
-                lineTo(cx - unit * 1.4f, feetY + unit * 0.6f)
-                lineTo(cx - unit * 9.8f * wMul * 0.9f, feetY + unit * 0.6f)
+                lineTo(cx - unit * 1.4f - squatBend * 0.2f, feetY - leftLegLift + unit * 0.6f)
+                lineTo(cx - unit * 9.8f * wMul * 0.9f - squatBend * 0.4f, feetY - leftLegLift + unit * 0.6f)
                 lineTo(cx - unit * 11.4f, waistY + unit * 4.5f)
                 close()
             }
-            drawPath(pantsPath, color = bottom.primaryColor)
+            drawPath(pantsPath, color = botPrimary)
             drawPath(pantsPath, color = OutlineColor, style = Stroke(width = strokeW, join = StrokeJoin.Round))
 
-            if (bottom.style == BottomStyle.JEANS) {
-                // Waistband, belt loops, button, front fly & curved pockets matching reference
-                drawLine(color = bottom.accentColor, start = Offset(cx - unit * 10.6f, waistY + unit * 1.4f), end = Offset(cx + unit * 10.6f, waistY + unit * 1.4f), strokeWidth = unit * 0.6f)
-                drawCircle(color = bottom.accentColor, radius = unit * 0.68f, center = Offset(cx, waistY + unit * 0.1f))
-                // Belt loops
+            if (bottomStyle == BottomStyle.JEANS) {
+                drawLine(color = botAccent, start = Offset(cx - unit * 10.6f, waistY + unit * 1.4f), end = Offset(cx + unit * 10.6f, waistY + unit * 1.4f), strokeWidth = unit * 0.6f)
+                drawCircle(color = botAccent, radius = unit * 0.68f, center = Offset(cx, waistY + unit * 0.1f))
                 listOf(-6.2f, -2.6f, 2.6f, 6.2f).forEach { bx ->
-                    drawLine(color = bottom.accentColor, start = Offset(cx + unit * bx, waistY - unit * 1.3f), end = Offset(cx + unit * bx, waistY + unit * 1.3f), strokeWidth = unit * 0.65f)
+                    drawLine(color = botAccent, start = Offset(cx + unit * bx, waistY - unit * 1.3f), end = Offset(cx + unit * bx, waistY + unit * 1.3f), strokeWidth = unit * 0.65f)
                 }
-                // Fly seam
-                drawLine(color = bottom.accentColor, start = Offset(cx - unit * 0.5f, waistY + unit * 1.4f), end = Offset(cx - unit * 0.5f, waistY + unit * 5.8f), strokeWidth = unit * 0.6f)
-                // Pockets
+                drawLine(color = botAccent, start = Offset(cx - unit * 0.5f, waistY + unit * 1.4f), end = Offset(cx - unit * 0.5f, waistY + unit * 5.8f), strokeWidth = unit * 0.6f)
                 drawArc(
-                    color = bottom.accentColor,
+                    color = botAccent,
                     startAngle = 5f,
                     sweepAngle = 80f,
                     useCenter = false,
@@ -598,7 +758,7 @@ private fun DrawScope.drawBodyAndOutfit(
                     style = Stroke(width = unit * 0.6f)
                 )
                 drawArc(
-                    color = bottom.accentColor,
+                    color = botAccent,
                     startAngle = 95f,
                     sweepAngle = 80f,
                     useCenter = false,
@@ -606,17 +766,14 @@ private fun DrawScope.drawBodyAndOutfit(
                     size = Size(unit * 4.8f, unit * 4.2f),
                     style = Stroke(width = unit * 0.6f)
                 )
-                // Subtle ankle fold creases
-                drawLine(color = bottom.accentColor, start = Offset(cx - unit * 8.2f, feetY - unit * 1.2f), end = Offset(cx - unit * 3.5f, feetY - unit * 0.7f), strokeWidth = unit * 0.5f)
-                drawLine(color = bottom.accentColor, start = Offset(cx + unit * 3.5f, feetY - unit * 0.7f), end = Offset(cx + unit * 8.2f, feetY - unit * 1.2f), strokeWidth = unit * 0.5f)
-            } else if (bottom.style == BottomStyle.SPORT_LEGGINGS) {
-                drawLine(color = bottom.accentColor, start = Offset(cx - unit * 8.8f, waistY + unit * 2f), end = Offset(cx - unit * 8.2f, feetY), strokeWidth = unit * 0.9f)
-                drawLine(color = bottom.accentColor, start = Offset(cx + unit * 8.8f, waistY + unit * 2f), end = Offset(cx + unit * 8.2f, feetY), strokeWidth = unit * 0.9f)
+            } else if (bottomStyle == BottomStyle.SPORT_LEGGINGS) {
+                drawLine(color = botAccent, start = Offset(cx - unit * 8.8f, waistY + unit * 2f), end = Offset(cx - unit * 8.2f, feetY - leftLegLift), strokeWidth = unit * 0.9f)
+                drawLine(color = botAccent, start = Offset(cx + unit * 8.8f, waistY + unit * 2f), end = Offset(cx + unit * 8.2f, feetY - rightLegLift), strokeWidth = unit * 0.9f)
             }
         }
         BottomStyle.DENIM_SHORTS, BottomStyle.BEACH_SHORTS, BottomStyle.SPORT_SHORTS -> {
             drawRoundRect(
-                color = bottom.primaryColor,
+                color = botPrimary,
                 topLeft = Offset(cx - unit * 10.6f, waistY - unit * 1f),
                 size = Size(unit * 21.2f, unit * 5f),
                 cornerRadius = CornerRadius(unit * 2f)
@@ -624,7 +781,7 @@ private fun DrawScope.drawBodyAndOutfit(
             listOf(-1f, 1f).forEach { dir ->
                 val px = cx + dir * unit * 5.3f
                 drawRoundRect(
-                    color = bottom.primaryColor,
+                    color = botPrimary,
                     topLeft = Offset(px - unit * 3.9f, waistY + unit * 1f),
                     size = Size(unit * 7.8f, unit * 8f),
                     cornerRadius = CornerRadius(unit * 1.8f)
@@ -646,10 +803,10 @@ private fun DrawScope.drawBodyAndOutfit(
                 quadraticTo(cx, waistY + unit * 13f, cx - unit * 15.2f, waistY + unit * 11f)
                 close()
             }
-            drawPath(skirtPath, color = bottom.primaryColor)
+            drawPath(skirtPath, color = botPrimary)
             for (i in -2..2) {
                 drawLine(
-                    color = bottom.accentColor,
+                    color = botAccent,
                     start = Offset(cx + i * unit * 3.5f, waistY + unit * 0.5f),
                     end = Offset(cx + i * unit * 4.8f, waistY + unit * 11f),
                     strokeWidth = unit * 0.7f
@@ -659,38 +816,43 @@ private fun DrawScope.drawBodyAndOutfit(
         }
     }
 
-    // Shoes
-    drawShoes(cx, feetY, unit, shoes)
+    drawShoes(cx, feetY, leftLegLift, rightLegLift, squatBend * 0.4f, unit, shoeStyle, shoePrimary, shoeAccent)
 
-    // Arms & Puffy Ribbed Sleeves
+    // Arms animation per activity/state
     val armLiftLeft = when {
-        gymExercise == GymExercise.CARDIO -> -35f - workoutPulse * 45f
-        beachActivity == BeachActivity.SWIMMING -> sin(swimWave) * 35f - 25f
-        beachActivity == BeachActivity.PHOTO_MODE && beachPose == BeachPose.PEACE -> -110f
-        beachActivity == BeachActivity.PHOTO_MODE && beachPose == BeachPose.HEART -> -125f
-        beachActivity == BeachActivity.PHOTO_MODE && beachPose == BeachPose.JUMP -> -130f
-        else -> 11f
+        gymExercise == GymExercise.SQUATS -> -58f * workoutPulse + 10f
+        gymExercise == GymExercise.PUSHUPS -> -30f - workoutPulse * 25f
+        gymExercise == GymExercise.CARDIO -> sin(swimWave * 1.8f) * 48f - 15f
+        isWalking -> sin(swimWave * 1.4f) * 28f
+        beachActivity == BeachActivity.SWIMMING -> sin(swimWave) * 42f - 30f
+        beachActivity == BeachActivity.PHOTO_MODE && beachPose == BeachPose.PEACE -> -112f
+        beachActivity == BeachActivity.PHOTO_MODE && beachPose == BeachPose.HEART -> -128f
+        beachActivity == BeachActivity.PHOTO_MODE && beachPose == BeachPose.JUMP -> -132f
+        else -> 11f + idleBreath * 1.8f
     }
     val armLiftRight = when {
-        gymExercise == GymExercise.CARDIO -> 35f + workoutPulse * 45f
-        beachActivity == BeachActivity.SWIMMING -> cos(swimWave) * 35f + 25f
-        beachActivity == BeachActivity.PHOTO_MODE && beachPose == BeachPose.HEART -> 125f
-        beachActivity == BeachActivity.PHOTO_MODE && beachPose == BeachPose.JUMP -> 130f
-        beachActivity == BeachActivity.COCKTAIL -> 65f
+        gymExercise == GymExercise.SQUATS -> 58f * workoutPulse - 10f
+        gymExercise == GymExercise.PUSHUPS -> 30f + workoutPulse * 25f
+        gymExercise == GymExercise.CARDIO -> -sin(swimWave * 1.8f) * 48f + 15f
+        isWalking -> -sin(swimWave * 1.4f) * 28f
+        beachActivity == BeachActivity.SWIMMING -> cos(swimWave) * 42f + 30f
+        beachActivity == BeachActivity.PHOTO_MODE && beachPose == BeachPose.HEART -> 128f
+        beachActivity == BeachActivity.PHOTO_MODE && beachPose == BeachPose.JUMP -> 132f
+        beachActivity == BeachActivity.COCKTAIL -> 55f + sipProgress * 62f
         techHand != null -> 48f
-        else -> -11f
+        else -> -11f - idleBreath * 1.8f
     }
 
-    val shoulderY = neckTop + unit * 3.6f
+    val shoulderY = neckTop + unit * 3.6f + idleBreath * unit * 0.4f
     withTransform({
         rotate(degrees = armLiftLeft, pivot = Offset(cx - unit * 10.6f, shoulderY))
     }) {
-        drawSleeveAndHand(cx - unit * 12.2f, shoulderY, unit, top)
+        drawSleeveAndHand(cx - unit * 12.2f, shoulderY, unit, topStyle, topPrimary, topAccent)
     }
     withTransform({
         rotate(degrees = armLiftRight, pivot = Offset(cx + unit * 10.6f, shoulderY))
     }) {
-        drawSleeveAndHand(cx + unit * 12.2f, shoulderY, unit, top)
+        drawSleeveAndHand(cx + unit * 12.2f, shoulderY, unit, topStyle, topPrimary, topAccent)
         if (jewelry?.visualType == AccessoryVisualType.APPLE_WATCH) {
             drawRoundRect(
                 color = jewelry.primaryColor,
@@ -705,18 +867,19 @@ private fun DrawScope.drawBodyAndOutfit(
                 cornerRadius = CornerRadius(unit * 0.5f)
             )
         }
+        // Cocktail glass moves smoothly with right arm toward Tania's mouth!
+        if (beachActivity == BeachActivity.COCKTAIL && cocktailType != null) {
+            drawCocktailInHand(cx + unit * 14.5f, shoulderY + unit * 11f, unit, cocktailType)
+        }
     }
 
-    // Torso / Cozy Sweater or Top
-    drawTop(cx, neckTop + unit * 1.4f, waistY, unit, top)
+    drawTop(cx, neckTop + unit * 1.4f + idleBreath * unit * 0.3f, waistY, unit, topStyle, topPrimary, topAccent)
 
     if (bag != null && bag.visualType != AccessoryVisualType.MINI_BACKPACK) {
         drawHandbag(cx, shoulderY, waistY, unit, bag)
     }
 
-    if (beachActivity == BeachActivity.COCKTAIL && cocktailType != null) {
-        drawCocktailInHand(cx + unit * 18.5f, shoulderY + unit * 2f, unit, cocktailType)
-    } else if (techHand != null) {
+    if (techHand != null && beachActivity != BeachActivity.COCKTAIL) {
         drawTechInHand(cx + unit * 17f, shoulderY + unit * 5f, unit, techHand)
     }
 }
@@ -725,12 +888,13 @@ private fun DrawScope.drawSleeveAndHand(
     x: Float,
     y: Float,
     unit: Float,
-    top: com.example.model.TopItem
+    topStyle: TopStyle,
+    topPrimary: Color,
+    topAccent: Color
 ) {
     val strokeW = unit * 0.9f
-    val isShortSleeve = top.style == TopStyle.TSHIRT_HEART || top.style == TopStyle.CROP_TOP || top.style == TopStyle.SPORT_TOP
+    val isShortSleeve = topStyle == TopStyle.TSHIRT_HEART || topStyle == TopStyle.CROP_TOP || topStyle == TopStyle.SPORT_TOP
 
-    // Tiny chibi hand
     drawOval(color = SkinBase, topLeft = Offset(x - unit * 2.2f, y + unit * 10.2f), size = Size(unit * 4.4f, unit * 4.0f))
     drawOval(color = OutlineColor, topLeft = Offset(x - unit * 2.2f, y + unit * 10.2f), size = Size(unit * 4.4f, unit * 4.0f), style = Stroke(strokeW * 0.85f))
 
@@ -752,15 +916,14 @@ private fun DrawScope.drawSleeveAndHand(
 
     val sleeveLen = if (isShortSleeve) unit * 5.2f else unit * 10.8f
     drawRoundRect(
-        color = top.primaryColor,
+        color = topPrimary,
         topLeft = Offset(x - unit * 3.1f, y - unit * 0.5f),
         size = Size(unit * 6.2f, sleeveLen),
         cornerRadius = CornerRadius(unit * 2.6f)
     )
-    if (!isShortSleeve && top.style == TopStyle.KNIT_SWEATER) {
-        // Ribbed cuff
+    if (!isShortSleeve && topStyle == TopStyle.KNIT_SWEATER) {
         drawRoundRect(
-            color = top.accentColor,
+            color = topAccent,
             topLeft = Offset(x - unit * 2.7f, y + sleeveLen - unit * 2.2f),
             size = Size(unit * 5.4f, unit * 2.2f),
             cornerRadius = CornerRadius(unit * 1.0f)
@@ -780,10 +943,12 @@ private fun DrawScope.drawTop(
     topY: Float,
     waistY: Float,
     unit: Float,
-    top: com.example.model.TopItem
+    topStyle: TopStyle,
+    topPrimary: Color,
+    topAccent: Color
 ) {
     val strokeW = unit * 0.95f
-    val bottomY = if (top.style == TopStyle.CROP_TOP || top.style == TopStyle.SPORT_TOP) {
+    val bottomY = if (topStyle == TopStyle.CROP_TOP || topStyle == TopStyle.SPORT_TOP) {
         waistY - unit * 1.4f
     } else {
         waistY + unit * 1.5f
@@ -796,14 +961,13 @@ private fun DrawScope.drawTop(
         cubicTo(cx - unit * 12.4f, bottomY - unit * 2f, cx - unit * 12.2f, topY + unit * 6f, cx - unit * 10.2f, topY)
         close()
     }
-    drawPath(torsoPath, color = top.primaryColor)
+    drawPath(torsoPath, color = topPrimary)
     drawPath(torsoPath, color = OutlineColor, style = Stroke(width = strokeW, join = StrokeJoin.Round))
 
-    when (top.style) {
+    when (topStyle) {
         TopStyle.KNIT_SWEATER -> {
-            // Ribbed crew collar + vertical rib stitches + ribbed hem matching reference sweater!
             drawArc(
-                color = top.accentColor,
+                color = topAccent,
                 startAngle = 0f,
                 sweepAngle = 180f,
                 useCenter = false,
@@ -812,12 +976,11 @@ private fun DrawScope.drawTop(
                 style = Stroke(width = unit * 1.6f)
             )
             drawRoundRect(
-                color = top.accentColor,
+                color = topAccent,
                 topLeft = Offset(cx - unit * 11.0f, bottomY - unit * 2.5f),
                 size = Size(unit * 22.0f, unit * 2.6f),
                 cornerRadius = CornerRadius(unit * 0.9f)
             )
-            // Subtle sweater rib tick marks
             for (i in -4..4) {
                 drawLine(
                     color = OutlineColor.copy(alpha = 0.45f),
@@ -828,26 +991,26 @@ private fun DrawScope.drawTop(
             }
         }
         TopStyle.HOODIE -> {
-            drawLine(color = top.accentColor, start = Offset(cx - unit * 2f, topY + unit * 2f), end = Offset(cx - unit * 2.2f, topY + unit * 7f), strokeWidth = unit * 0.8f, cap = StrokeCap.Round)
-            drawLine(color = top.accentColor, start = Offset(cx + unit * 2f, topY + unit * 2f), end = Offset(cx + unit * 2.2f, topY + unit * 7f), strokeWidth = unit * 0.8f, cap = StrokeCap.Round)
-            drawHeart(Offset(cx, topY + unit * 9.5f), unit * 2.6f, top.accentColor)
+            drawLine(color = topAccent, start = Offset(cx - unit * 2f, topY + unit * 2f), end = Offset(cx - unit * 2.2f, topY + unit * 7f), strokeWidth = unit * 0.8f, cap = StrokeCap.Round)
+            drawLine(color = topAccent, start = Offset(cx + unit * 2f, topY + unit * 2f), end = Offset(cx + unit * 2.2f, topY + unit * 7f), strokeWidth = unit * 0.8f, cap = StrokeCap.Round)
+            drawHeart(Offset(cx, topY + unit * 9.5f), unit * 2.6f, topAccent)
         }
         TopStyle.TSHIRT_HEART, TopStyle.CHERRY_BLOUSE -> {
-            drawHeart(Offset(cx, topY + unit * 8f), unit * 2.5f, top.accentColor)
+            drawHeart(Offset(cx, topY + unit * 8f), unit * 2.5f, topAccent)
         }
         TopStyle.BOW_SHIRT -> {
-            drawHeart(Offset(cx - unit * 1.6f, topY + unit * 3.5f), unit * 1.5f, top.accentColor)
-            drawHeart(Offset(cx + unit * 1.6f, topY + unit * 3.5f), unit * 1.5f, top.accentColor)
+            drawHeart(Offset(cx - unit * 1.6f, topY + unit * 3.5f), unit * 1.5f, topAccent)
+            drawHeart(Offset(cx + unit * 1.6f, topY + unit * 3.5f), unit * 1.5f, topAccent)
         }
         TopStyle.CARDIGAN -> {
             drawLine(color = OutlineColor, start = Offset(cx, topY + unit * 1.5f), end = Offset(cx, bottomY), strokeWidth = unit * 0.7f)
             for (i in 0..2) {
-                drawCircle(color = top.accentColor, radius = unit * 0.9f, center = Offset(cx - unit * 1.4f, topY + unit * 4.5f + i * unit * 4f))
+                drawCircle(color = topAccent, radius = unit * 0.9f, center = Offset(cx - unit * 1.4f, topY + unit * 4.5f + i * unit * 4f))
             }
         }
         else -> {
             drawLine(
-                color = top.accentColor,
+                color = topAccent,
                 start = Offset(cx - unit * 5f, topY + unit * 6f),
                 end = Offset(cx + unit * 5f, topY + unit * 6f),
                 strokeWidth = unit * 1.0f,
@@ -860,59 +1023,64 @@ private fun DrawScope.drawTop(
 private fun DrawScope.drawShoes(
     cx: Float,
     feetY: Float,
+    leftLift: Float,
+    rightLift: Float,
+    spreadX: Float,
     unit: Float,
-    shoes: com.example.model.ShoeItem
+    shoeStyle: ShoeStyle,
+    shoePrimary: Color,
+    shoeAccent: Color
 ) {
     val strokeW = unit * 0.9f
-    listOf(-1f, 1f).forEach { dir ->
-        val sx = cx + dir * unit * 5.6f
-        val bootOffset = if (shoes.style == ShoeStyle.WARM_BOOTS || shoes.style == ShoeStyle.CREAM_ANKLE_BOOTS) unit * 2.6f else 0f
+    listOf(Triple(-1f, leftLift, -spreadX), Triple(1f, rightLift, spreadX)).forEach { (dir, lift, dx) ->
+        val sx = cx + dir * unit * 5.6f + dx
+        val sy = feetY - lift
+        val bootOffset = if (shoeStyle == ShoeStyle.WARM_BOOTS || shoeStyle == ShoeStyle.CREAM_ANKLE_BOOTS) unit * 2.6f else 0f
         if (bootOffset > 0f) {
             drawRoundRect(
-                color = shoes.primaryColor,
-                topLeft = Offset(sx - unit * 3.6f, feetY - bootOffset),
+                color = shoePrimary,
+                topLeft = Offset(sx - unit * 3.6f, sy - bootOffset),
                 size = Size(unit * 7.2f, unit * 5f),
                 cornerRadius = CornerRadius(unit * 1.5f)
             )
             drawRoundRect(
                 color = OutlineColor,
-                topLeft = Offset(sx - unit * 3.6f, feetY - bootOffset),
+                topLeft = Offset(sx - unit * 3.6f, sy - bootOffset),
                 size = Size(unit * 7.2f, unit * 5f),
                 cornerRadius = CornerRadius(unit * 1.5f),
                 style = Stroke(width = strokeW * 0.85f)
             )
         }
         drawRoundRect(
-            color = shoes.primaryColor,
-            topLeft = Offset(sx - unit * 4.3f, feetY),
+            color = shoePrimary,
+            topLeft = Offset(sx - unit * 4.3f, sy),
             size = Size(unit * 8.6f, unit * 4.5f),
             cornerRadius = CornerRadius(unit * 2.2f)
         )
-        // Tongue / soft blue-gray sneaker shade matching reference
-        if (shoes.style == ShoeStyle.WHITE_SNEAKERS) {
+        if (shoeStyle == ShoeStyle.WHITE_SNEAKERS) {
             drawRoundRect(
                 color = Color(0xFFDCE2F2),
-                topLeft = Offset(sx - unit * 2.4f, feetY + unit * 0.4f),
+                topLeft = Offset(sx - unit * 2.4f, sy + unit * 0.4f),
                 size = Size(unit * 4.8f, unit * 2.0f),
                 cornerRadius = CornerRadius(unit * 0.8f)
             )
         }
         drawRoundRect(
-            color = if (shoes.style == ShoeStyle.WHITE_SNEAKERS) Color(0xFFF3ECE7) else shoes.accentColor,
-            topLeft = Offset(sx - unit * 4.1f, feetY + unit * 3.0f),
+            color = if (shoeStyle == ShoeStyle.WHITE_SNEAKERS) Color(0xFFF3ECE7) else shoeAccent,
+            topLeft = Offset(sx - unit * 4.1f, sy + unit * 3.0f),
             size = Size(unit * 8.2f, unit * 1.5f),
             cornerRadius = CornerRadius(unit * 0.75f)
         )
         drawRoundRect(
             color = OutlineColor,
-            topLeft = Offset(sx - unit * 4.3f, feetY),
+            topLeft = Offset(sx - unit * 4.3f, sy),
             size = Size(unit * 8.6f, unit * 4.5f),
             cornerRadius = CornerRadius(unit * 2.2f),
             style = Stroke(width = strokeW)
         )
-        if (shoes.style == ShoeStyle.WHITE_SNEAKERS || shoes.style == ShoeStyle.PINK_RUNNERS) {
-            drawLine(color = OutlineColor, start = Offset(sx - unit * 1.5f, feetY + unit * 1.2f), end = Offset(sx + unit * 1.5f, feetY + unit * 1.2f), strokeWidth = unit * 0.55f)
-            drawLine(color = OutlineColor, start = Offset(sx - unit * 1.5f, feetY + unit * 2.0f), end = Offset(sx + unit * 1.5f, feetY + unit * 2.0f), strokeWidth = unit * 0.55f)
+        if (shoeStyle == ShoeStyle.WHITE_SNEAKERS || shoeStyle == ShoeStyle.PINK_RUNNERS) {
+            drawLine(color = OutlineColor, start = Offset(sx - unit * 1.5f, sy + unit * 1.2f), end = Offset(sx + unit * 1.5f, sy + unit * 1.2f), strokeWidth = unit * 0.55f)
+            drawLine(color = OutlineColor, start = Offset(sx - unit * 1.5f, sy + unit * 2.0f), end = Offset(sx + unit * 1.5f, sy + unit * 2.0f), strokeWidth = unit * 0.55f)
         }
     }
 }
@@ -954,64 +1122,21 @@ private fun DrawScope.drawTechInHand(
 ) {
     when (tech.visualType) {
         AccessoryVisualType.IPHONE -> {
-            drawRoundRect(
-                color = tech.primaryColor,
-                topLeft = Offset(x - unit * 2.8f, y - unit * 4.8f),
-                size = Size(unit * 5.6f, unit * 9.5f),
-                cornerRadius = CornerRadius(unit * 1.3f)
-            )
-            drawRoundRect(
-                color = OutlineColor,
-                topLeft = Offset(x - unit * 2.8f, y - unit * 4.8f),
-                size = Size(unit * 5.6f, unit * 9.5f),
-                cornerRadius = CornerRadius(unit * 1.3f),
-                style = Stroke(unit * 0.7f)
-            )
-            drawRoundRect(
-                color = tech.accentColor,
-                topLeft = Offset(x - unit * 2.1f, y - unit * 4.1f),
-                size = Size(unit * 2.4f, unit * 2.4f),
-                cornerRadius = CornerRadius(unit * 0.6f)
-            )
-            drawCircle(color = OutlineColor, radius = unit * 0.45f, center = Offset(x - unit * 1.3f, y - unit * 3.3f))
-            drawCircle(color = OutlineColor, radius = unit * 0.45f, center = Offset(x - unit * 0.5f, y - unit * 2.5f))
+            drawRoundRect(tech.primaryColor, Offset(x - unit * 2.8f, y - unit * 4.8f), Size(unit * 5.6f, unit * 9.5f), CornerRadius(unit * 1.3f))
+            drawRoundRect(OutlineColor, Offset(x - unit * 2.8f, y - unit * 4.8f), Size(unit * 5.6f, unit * 9.5f), CornerRadius(unit * 1.3f), style = Stroke(unit * 0.7f))
+            drawRoundRect(tech.accentColor, Offset(x - unit * 2.1f, y - unit * 4.1f), Size(unit * 2.4f, unit * 2.4f), CornerRadius(unit * 0.6f))
+            drawCircle(OutlineColor, radius = unit * 0.45f, center = Offset(x - unit * 1.3f, y - unit * 3.3f))
+            drawCircle(OutlineColor, radius = unit * 0.45f, center = Offset(x - unit * 0.5f, y - unit * 2.5f))
         }
         AccessoryVisualType.IPAD -> {
-            drawRoundRect(
-                color = tech.primaryColor,
-                topLeft = Offset(x - unit * 4.2f, y - unit * 6f),
-                size = Size(unit * 8.4f, unit * 11f),
-                cornerRadius = CornerRadius(unit * 1.3f)
-            )
-            drawRoundRect(
-                color = tech.accentColor,
-                topLeft = Offset(x - unit * 3.3f, y - unit * 5f),
-                size = Size(unit * 6.6f, unit * 9f),
-                cornerRadius = CornerRadius(unit * 0.8f)
-            )
-            drawRoundRect(
-                color = OutlineColor,
-                topLeft = Offset(x - unit * 4.2f, y - unit * 6f),
-                size = Size(unit * 8.4f, unit * 11f),
-                cornerRadius = CornerRadius(unit * 1.3f),
-                style = Stroke(unit * 0.75f)
-            )
+            drawRoundRect(tech.primaryColor, Offset(x - unit * 4.2f, y - unit * 6f), Size(unit * 8.4f, unit * 11f), CornerRadius(unit * 1.3f))
+            drawRoundRect(tech.accentColor, Offset(x - unit * 3.3f, y - unit * 5f), Size(unit * 6.6f, unit * 9f), CornerRadius(unit * 0.8f))
+            drawRoundRect(OutlineColor, Offset(x - unit * 4.2f, y - unit * 6f), Size(unit * 8.4f, unit * 11f), CornerRadius(unit * 1.3f), style = Stroke(unit * 0.75f))
         }
         AccessoryVisualType.MACBOOK -> {
-            drawRoundRect(
-                color = tech.primaryColor,
-                topLeft = Offset(x - unit * 5.2f, y - unit * 5.5f),
-                size = Size(unit * 10.4f, unit * 7.6f),
-                cornerRadius = CornerRadius(unit * 1.1f)
-            )
-            drawRoundRect(
-                color = OutlineColor,
-                topLeft = Offset(x - unit * 5.2f, y - unit * 5.5f),
-                size = Size(unit * 10.4f, unit * 7.6f),
-                cornerRadius = CornerRadius(unit * 1.1f),
-                style = Stroke(unit * 0.75f)
-            )
-            drawCircle(color = tech.accentColor, radius = unit * 1.1f, center = Offset(x, y - unit * 1.7f))
+            drawRoundRect(tech.primaryColor, Offset(x - unit * 5.2f, y - unit * 5.5f), Size(unit * 10.4f, unit * 7.6f), CornerRadius(unit * 1.1f))
+            drawRoundRect(OutlineColor, Offset(x - unit * 5.2f, y - unit * 5.5f), Size(unit * 10.4f, unit * 7.6f), CornerRadius(unit * 1.1f), style = Stroke(unit * 0.75f))
+            drawCircle(tech.accentColor, radius = unit * 1.1f, center = Offset(x, y - unit * 1.7f))
         }
         else -> Unit
     }
@@ -1052,58 +1177,23 @@ private fun DrawScope.drawHeadAndRightEar(
 ) {
     val strokeW = unit * 1.0f
 
-    // Right Ear peeking out clearly (viewer's right, matching reference!)
     val rightEarX = cx + headRx * 0.96f
     val rightEarY = headY + headRy * 0.28f
-    drawOval(
-        color = SkinBase,
-        topLeft = Offset(rightEarX - unit * 3.2f, rightEarY - unit * 3.6f),
-        size = Size(unit * 6.4f, unit * 7.2f)
-    )
-    drawOval(
-        color = OutlineColor,
-        topLeft = Offset(rightEarX - unit * 3.2f, rightEarY - unit * 3.6f),
-        size = Size(unit * 6.4f, unit * 7.2f),
-        style = Stroke(width = strokeW * 0.85f)
-    )
-    drawArc(
-        color = SkinShadow,
-        startAngle = -55f,
-        sweepAngle = 120f,
-        useCenter = false,
-        topLeft = Offset(rightEarX - unit * 1.6f, rightEarY - unit * 1.6f),
-        size = Size(unit * 3.2f, unit * 3.2f),
-        style = Stroke(width = unit * 0.7f)
-    )
+    drawOval(SkinBase, Offset(rightEarX - unit * 3.2f, rightEarY - unit * 3.6f), Size(unit * 6.4f, unit * 7.2f))
+    drawOval(OutlineColor, Offset(rightEarX - unit * 3.2f, rightEarY - unit * 3.6f), Size(unit * 6.4f, unit * 7.2f), style = Stroke(strokeW * 0.85f))
+    drawArc(SkinShadow, -55f, 120f, false, Offset(rightEarX - unit * 1.6f, rightEarY - unit * 1.6f), Size(unit * 3.2f, unit * 3.2f), style = Stroke(unit * 0.7f))
 
     if (jewelry?.visualType == AccessoryVisualType.STAR_EARRINGS) {
-        drawCircle(color = jewelry.primaryColor, radius = unit * 1.6f, center = Offset(rightEarX + unit * 0.8f, rightEarY + unit * 3.2f))
-        drawCircle(color = OutlineColor, radius = unit * 1.6f, center = Offset(rightEarX + unit * 0.8f, rightEarY + unit * 3.2f), style = Stroke(unit * 0.45f))
+        drawCircle(jewelry.primaryColor, radius = unit * 1.6f, center = Offset(rightEarX + unit * 0.8f, rightEarY + unit * 3.2f))
+        drawCircle(OutlineColor, radius = unit * 1.6f, center = Offset(rightEarX + unit * 0.8f, rightEarY + unit * 3.2f), style = Stroke(unit * 0.45f))
     }
 
-    // Wide, chubby-cheeked adorable chibi face contour matching reference!
     val headPath = Path().apply {
         moveTo(cx, headY - headRy)
-        cubicTo(
-            cx + headRx * 0.85f, headY - headRy,
-            cx + headRx * 1.05f, headY - headRy * 0.15f,
-            cx + headRx * 0.99f, headY + headRy * 0.45f
-        )
-        cubicTo(
-            cx + headRx * 0.92f, headY + headRy * 0.92f,
-            cx + headRx * 0.38f, headY + headRy * 1.04f,
-            cx, headY + headRy * 1.04f
-        )
-        cubicTo(
-            cx - headRx * 0.38f, headY + headRy * 1.04f,
-            cx - headRx * 0.92f, headY + headRy * 0.92f,
-            cx - headRx * 0.99f, headY + headRy * 0.45f
-        )
-        cubicTo(
-            cx - headRx * 1.05f, headY - headRy * 0.15f,
-            cx - headRx * 0.85f, headY - headRy,
-            cx, headY - headRy
-        )
+        cubicTo(cx + headRx * 0.85f, headY - headRy, cx + headRx * 1.05f, headY - headRy * 0.15f, cx + headRx * 0.99f, headY + headRy * 0.45f)
+        cubicTo(cx + headRx * 0.92f, headY + headRy * 0.92f, cx + headRx * 0.38f, headY + headRy * 1.04f, cx, headY + headRy * 1.04f)
+        cubicTo(cx - headRx * 0.38f, headY + headRy * 1.04f, cx - headRx * 0.92f, headY + headRy * 0.92f, cx - headRx * 0.99f, headY + headRy * 0.45f)
+        cubicTo(cx - headRx * 1.05f, headY - headRy * 0.15f, cx - headRx * 0.85f, headY - headRy, cx, headY - headRy)
         close()
     }
     drawPath(headPath, color = SkinBase)
@@ -1116,7 +1206,7 @@ private fun DrawScope.drawFaceAndMakeup(
     headRx: Float,
     headRy: Float,
     unit: Float,
-    hairColor: HairColor,
+    hairShadeColor: Color,
     eyeshadowColor: Color,
     eyeshadowSecondary: Color,
     eyeshadowIntensity: Float,
@@ -1128,20 +1218,22 @@ private fun DrawScope.drawFaceAndMakeup(
     lipHighlight: Color,
     lipIntensity: Float,
     expression: AvatarExpression,
-    isBlinking: Boolean
+    isBlinking: Boolean,
+    isFatigued: Boolean
 ) {
     val eyeOffsetX = headRx * 0.42f
     val eyeY = headY + headRy * 0.24f
     val eyeRx = unit * 5.6f
     val eyeRy = unit * 6.3f
+    val gazeShiftX = if (expression == AvatarExpression.SHOPPING) unit * 1.2f else 0f
 
-    // Soft cheek blush + 3 diagonal anime hash strokes (matching reference!)
     listOf(-1f, 1f).forEach { dir ->
         val bx = cx + dir * headRx * 0.56f
         val by = eyeY + eyeRy + unit * 2.1f
+        val effectiveBlush = if (isFatigued) (blushIntensity + 0.22f).coerceAtMost(0.95f) else blushIntensity
         drawOval(
             brush = Brush.radialGradient(
-                colors = listOf(blushColor.copy(alpha = blushIntensity * 0.9f), Color.Transparent),
+                colors = listOf(blushColor.copy(alpha = effectiveBlush * 0.9f), Color.Transparent),
                 center = Offset(bx, by),
                 radius = unit * 6.8f
             ),
@@ -1160,23 +1252,33 @@ private fun DrawScope.drawFaceAndMakeup(
         }
     }
 
-    // Big expressive olive-green anime eyes (no lower border!)
     listOf(-1f, 1f).forEach { dir ->
         val ex = cx + dir * eyeOffsetX
         val closedEye = isBlinking ||
             expression == AvatarExpression.RELAXED ||
             (expression == AvatarExpression.WINK && dir > 0f)
 
-        // Delicate thin curved eyebrow
-        drawArc(
-            color = hairColor.shadeColor,
-            startAngle = 205f,
-            sweepAngle = 130f,
-            useCenter = false,
-            topLeft = Offset(ex - eyeRx * 0.85f, eyeY - eyeRy - unit * 4.4f),
-            size = Size(eyeRx * 1.7f, unit * 3.2f),
-            style = Stroke(width = unit * 0.72f, cap = StrokeCap.Round)
-        )
+        // Expression-aware eyebrow angle (worried/sad vs normal)
+        val browY = eyeY - eyeRy - unit * 4.4f
+        if (expression == AvatarExpression.SAD) {
+            drawLine(
+                color = hairShadeColor,
+                start = Offset(ex - dir * eyeRx * 0.6f, browY - unit * 0.5f),
+                end = Offset(ex + dir * eyeRx * 0.7f, browY + unit * 1.5f),
+                strokeWidth = unit * 0.8f,
+                cap = StrokeCap.Round
+            )
+        } else {
+            drawArc(
+                color = hairShadeColor,
+                startAngle = 205f,
+                sweepAngle = 130f,
+                useCenter = false,
+                topLeft = Offset(ex - eyeRx * 0.85f, browY),
+                size = Size(eyeRx * 1.7f, unit * 3.2f),
+                style = Stroke(width = unit * 0.72f, cap = StrokeCap.Round)
+            )
+        }
 
         if (closedEye) {
             drawArc(
@@ -1189,7 +1291,6 @@ private fun DrawScope.drawFaceAndMakeup(
                 style = Stroke(width = unit * 1.25f, cap = StrokeCap.Round)
             )
         } else {
-            // Soft eyeshadow arc above upper eyelid
             drawArc(
                 brush = Brush.verticalGradient(listOf(eyeshadowColor.copy(alpha = eyeshadowIntensity), eyeshadowSecondary.copy(alpha = 0.08f))),
                 startAngle = 185f,
@@ -1199,58 +1300,34 @@ private fun DrawScope.drawFaceAndMakeup(
                 size = Size(eyeRx * 2.3f, eyeRy * 1.25f)
             )
 
-            // Clean white sclera + soft lavender-gray top eyelid shadow
-            drawOval(
-                color = Color.White,
-                topLeft = Offset(ex - eyeRx, eyeY - eyeRy),
-                size = Size(eyeRx * 2f, eyeRy * 2f)
-            )
-            drawArc(
-                color = Color(0xFFE7DDE4),
-                startAngle = 180f,
-                sweepAngle = 180f,
-                useCenter = true,
-                topLeft = Offset(ex - eyeRx * 0.98f, eyeY - eyeRy * 0.98f),
-                size = Size(eyeRx * 1.96f, eyeRy * 0.8f)
-            )
+            drawOval(Color.White, Offset(ex - eyeRx, eyeY - eyeRy), Size(eyeRx * 2f, eyeRy * 2f))
+            drawArc(Color(0xFFE7DDE4), 180f, 180f, true, Offset(ex - eyeRx * 0.98f, eyeY - eyeRy * 0.98f), Size(eyeRx * 1.96f, eyeRy * 0.8f))
 
-            // Wide round-oval Olive Green Iris matching reference
             val irisRx = eyeRx * 0.82f
             val irisRy = eyeRy * 0.88f
+            val ix = ex + gazeShiftX
             drawOval(
                 brush = Brush.verticalGradient(listOf(EyeGreenTop, EyeGreenMid, EyeGreenBottom)),
-                topLeft = Offset(ex - irisRx, eyeY - irisRy + unit * 0.4f),
+                topLeft = Offset(ix - irisRx, eyeY - irisRy + unit * 0.4f),
                 size = Size(irisRx * 2f, irisRy * 2f)
             )
-            // Soft darker green pupil
             drawOval(
                 color = EyePupil,
-                topLeft = Offset(ex - irisRx * 0.44f, eyeY - irisRy * 0.36f + unit * 0.5f),
+                topLeft = Offset(ix - irisRx * 0.44f, eyeY - irisRy * 0.36f + unit * 0.5f),
                 size = Size(irisRx * 0.88f, irisRy * 0.92f)
             )
-            // Lower luminous crescent in iris
             drawArc(
                 color = EyeGreenBottom.copy(alpha = 0.7f),
                 startAngle = 25f,
                 sweepAngle = 130f,
                 useCenter = false,
-                topLeft = Offset(ex - irisRx * 0.75f, eyeY - irisRy * 0.2f),
+                topLeft = Offset(ix - irisRx * 0.75f, eyeY - irisRy * 0.2f),
                 size = Size(irisRx * 1.5f, irisRy * 1.45f),
                 style = Stroke(width = unit * 1.1f, cap = StrokeCap.Round)
             )
-            // Big upper-left white catchlight + bottom-right sparkle dot
-            drawCircle(
-                color = Color.White,
-                radius = unit * 1.75f,
-                center = Offset(ex - irisRx * 0.38f, eyeY - irisRy * 0.36f)
-            )
-            drawCircle(
-                color = Color.White,
-                radius = unit * 0.82f,
-                center = Offset(ex + irisRx * 0.36f, eyeY + irisRy * 0.48f)
-            )
+            drawCircle(Color.White, radius = unit * 1.75f, center = Offset(ix - irisRx * 0.38f, eyeY - irisRy * 0.36f))
+            drawCircle(Color.White, radius = unit * 0.82f, center = Offset(ix + irisRx * 0.36f, eyeY + irisRy * 0.48f))
 
-            // Thick curved upper lash line + outer wing flick (matching reference!)
             val lashStroke = when (lashStyle) {
                 LashStyle.NATURAL -> unit * 1.45f
                 LashStyle.LONG -> unit * 1.75f
@@ -1265,34 +1342,35 @@ private fun DrawScope.drawFaceAndMakeup(
                 size = Size(eyeRx * 2.08f, eyeRy * 1.78f),
                 style = Stroke(width = lashStroke, cap = StrokeCap.Round)
             )
-            // Subtle inner lower lid tick (not full border)
             val outerX = ex + dir * eyeRx * 0.96f
             val wingLen = when (lashStyle) {
                 LashStyle.NATURAL -> unit * 2.2f
                 LashStyle.LONG -> unit * 3.1f
                 LashStyle.VOLUMINOUS, LashStyle.STARRY -> unit * 3.8f
             }
-            drawLine(
-                color = lashColor,
-                start = Offset(outerX, eyeY - eyeRy * 0.25f),
-                end = Offset(outerX + dir * wingLen, eyeY - eyeRy * 0.65f),
-                strokeWidth = lashStroke * 0.72f,
-                cap = StrokeCap.Round
-            )
-            drawLine(
-                color = lashColor,
-                start = Offset(outerX - dir * unit * 0.6f, eyeY - eyeRy * 0.56f),
-                end = Offset(outerX + dir * wingLen * 0.72f, eyeY - eyeRy * 0.98f),
-                strokeWidth = lashStroke * 0.52f,
-                cap = StrokeCap.Round
-            )
+            drawLine(lashColor, Offset(outerX, eyeY - eyeRy * 0.25f), Offset(outerX + dir * wingLen, eyeY - eyeRy * 0.65f), strokeWidth = lashStroke * 0.72f, cap = StrokeCap.Round)
+            drawLine(lashColor, Offset(outerX - dir * unit * 0.6f, eyeY - eyeRy * 0.56f), Offset(outerX + dir * wingLen * 0.72f, eyeY - eyeRy * 0.98f), strokeWidth = lashStroke * 0.52f, cap = StrokeCap.Round)
             if (lashStyle == LashStyle.STARRY) {
-                drawCircle(color = Color(0xFFFFD868), radius = unit * 0.75f, center = Offset(outerX + dir * unit * 2.5f, eyeY - eyeRy * 0.85f))
+                drawCircle(Color(0xFFFFD868), radius = unit * 0.75f, center = Offset(outerX + dir * unit * 2.5f, eyeY - eyeRy * 0.85f))
             }
         }
     }
 
-    // Sweet tiny curved smile (no nose dot, matching reference chibi face!)
+    // Effort sweat drop when fatigued in gym
+    if (isFatigued) {
+        val sx = cx + headRx * 0.76f
+        val sy = headY - headRy * 0.1f
+        val drop = Path().apply {
+            moveTo(sx, sy - unit * 2.5f)
+            cubicTo(sx + unit * 2f, sy + unit * 0.5f, sx + unit * 1.5f, sy + unit * 2.2f, sx, sy + unit * 2.2f)
+            cubicTo(sx - unit * 1.5f, sy + unit * 2.2f, sx - unit * 2f, sy + unit * 0.5f, sx, sy - unit * 2.5f)
+            close()
+        }
+        drawPath(drop, color = Color(0xFF9BE7FF))
+        drawPath(drop, color = OutlineColor, style = Stroke(unit * 0.5f))
+    }
+
+    // Mouth & Lipstick
     val mouthY = eyeY + eyeRy + unit * 3.2f
     when (expression) {
         AvatarExpression.EXCITED -> {
@@ -1314,23 +1392,30 @@ private fun DrawScope.drawFaceAndMakeup(
                 style = Stroke(width = unit * 0.72f)
             )
         }
+        AvatarExpression.SAD -> {
+            // Cute sad pout mouth
+            drawArc(
+                color = OutlineColor,
+                startAngle = 205f,
+                sweepAngle = 130f,
+                useCenter = false,
+                topLeft = Offset(cx - unit * 2.4f, mouthY),
+                size = Size(unit * 4.8f, unit * 2.6f),
+                style = Stroke(width = unit * 0.85f, cap = StrokeCap.Round)
+            )
+        }
         AvatarExpression.SIPPING -> {
             drawCircle(color = lipColor, radius = unit * 1.5f, center = Offset(cx, mouthY + unit * 0.4f))
             drawCircle(color = OutlineColor, radius = unit * 1.5f, center = Offset(cx, mouthY + unit * 0.4f), style = Stroke(unit * 0.6f))
         }
         else -> {
-            // Subtle lipstick tint when customized + clean sweet chibi smile
-            if (lipIntensity > 0.68f) {
+            if (lipIntensity > 0.66f) {
                 drawOval(
                     color = lipColor.copy(alpha = lipIntensity * 0.65f),
                     topLeft = Offset(cx - unit * 2.7f, mouthY - unit * 0.6f),
                     size = Size(unit * 5.4f, unit * 2.0f)
                 )
-                drawCircle(
-                    color = lipHighlight.copy(alpha = 0.7f),
-                    radius = unit * 0.48f,
-                    center = Offset(cx + unit * 0.8f, mouthY + unit * 0.4f)
-                )
+                drawCircle(color = lipHighlight.copy(alpha = 0.7f), radius = unit * 0.48f, center = Offset(cx + unit * 0.8f, mouthY + unit * 0.4f))
             }
             drawArc(
                 color = OutlineColor,
@@ -1352,16 +1437,15 @@ private fun DrawScope.drawFrontHair(
     headRy: Float,
     unit: Float,
     style: HairStyle,
-    color: HairColor
+    baseColor: Color,
+    shadeColor: Color,
+    highlightColor: Color,
+    hairSway: Float
 ) {
     val strokeW = unit * 1.0f
     val crownY = headY - headRy * 1.18f
+    val tipShift = hairSway * unit * 1.2f
 
-    // Exact signature Tania hair silhouette:
-    // - Cute crown parting dimple top-center-right
-    // - Thick left side lock + subtle outer wisp
-    // - Layered bangs sweeping diagonally left with sweet forehead opening on right
-    // - Long right side lock draping gracefully down over right shoulder!
     val sideLockBottom = if (style == HairStyle.CUTE_BOB || style == HairStyle.HIGH_BUN) {
         headY + headRy * 1.18f
     } else {
@@ -1369,69 +1453,51 @@ private fun DrawScope.drawFrontHair(
     }
 
     val bangsPath = Path().apply {
-        // Start at left outer hairline
         moveTo(cx - headRx * 1.06f, headY + headRy * 0.28f)
-        // Left framing lock curving softly inward at tip
         cubicTo(
             cx - headRx * 1.15f, headY + headRy * 0.78f,
-            cx - headRx * 1.02f, headY + headRy * 1.25f,
-            cx - headRx * 0.86f, headY + headRy * 1.44f
+            cx - headRx * 1.02f + tipShift, headY + headRy * 1.25f,
+            cx - headRx * 0.86f + tipShift, headY + headRy * 1.44f
         )
         quadraticTo(cx - headRx * 0.82f, headY + headRy * 0.8f, cx - headRx * 0.86f, headY + headRy * 0.12f)
 
-        // Sweeping layered bangs from left to right (matching reference!)
         quadraticTo(cx - headRx * 0.68f, headY + headRy * 0.02f, cx - headRx * 0.56f, headY - headRy * 0.26f)
         quadraticTo(cx - headRx * 0.44f, headY + headRy * 0.04f, cx - headRx * 0.22f, headY - headRy * 0.34f)
         quadraticTo(cx - headRx * 0.04f, headY - headRy * 0.02f, cx + headRx * 0.18f, headY - headRy * 0.52f)
-        // Forehead gap on viewer's right showing eyebrow, then sweeping into right side lock
         quadraticTo(cx + headRx * 0.58f, headY - headRy * 0.22f, cx + headRx * 0.76f, headY + headRy * 0.18f)
 
-        // Right cheek framing lock draping gracefully down over shoulder
         cubicTo(
             cx + headRx * 0.80f, headY + headRy * 0.75f,
-            cx + headRx * 0.74f, sideLockBottom - unit * 4.5f,
-            cx + headRx * 0.54f, sideLockBottom
+            cx + headRx * 0.74f + tipShift, sideLockBottom - unit * 4.5f,
+            cx + headRx * 0.54f + tipShift, sideLockBottom
         )
         cubicTo(
-            cx + headRx * 0.88f, sideLockBottom - unit * 4f,
+            cx + headRx * 0.88f + tipShift, sideLockBottom - unit * 4f,
             cx + headRx * 1.06f, headY + headRy * 0.55f,
             cx + headRx * 1.04f, headY - headRy * 0.18f
         )
 
-        // Dome right side up to cute parting dimple
-        cubicTo(
-            cx + headRx * 0.98f, crownY + unit * 2.5f,
-            cx + headRx * 0.55f, crownY - unit * 1.2f,
-            cx + headRx * 0.14f, crownY + unit * 0.4f
-        )
-        // Little crown parting dip
+        cubicTo(cx + headRx * 0.98f, crownY + unit * 2.5f, cx + headRx * 0.55f, crownY - unit * 1.2f, cx + headRx * 0.14f, crownY + unit * 0.4f)
         quadraticTo(cx + headRx * 0.08f, crownY + unit * 1.4f, cx + headRx * 0.02f, crownY + unit * 0.3f)
-        // Dome left side down
-        cubicTo(
-            cx - headRx * 0.52f, crownY - unit * 1.0f,
-            cx - headRx * 1.02f, crownY + unit * 2.5f,
-            cx - headRx * 1.06f, headY + headRy * 0.28f
-        )
+        cubicTo(cx - headRx * 0.52f, crownY - unit * 1.0f, cx - headRx * 1.02f, crownY + unit * 2.5f, cx - headRx * 1.06f, headY + headRy * 0.28f)
         close()
     }
 
-    drawPath(bangsPath, brush = Brush.verticalGradient(listOf(color.baseColor, color.shadeColor)))
+    drawPath(bangsPath, brush = Brush.verticalGradient(listOf(baseColor, shadeColor)))
     drawPath(bangsPath, color = OutlineColor, style = Stroke(width = strokeW, join = StrokeJoin.Round))
 
-    // Delicate extra wisp on far left cheek like reference drawing
     drawArc(
         color = OutlineColor,
         startAngle = 160f,
         sweepAngle = 55f,
         useCenter = false,
-        topLeft = Offset(cx - headRx * 1.22f, headY - headRy * 0.05f),
+        topLeft = Offset(cx - headRx * 1.22f + tipShift * 0.5f, headY - headRy * 0.05f),
         size = Size(unit * 5f, headRy * 0.8f),
         style = Stroke(width = unit * 0.65f, cap = StrokeCap.Round)
     )
 
-    // Soft glossy anime hair shine highlights across crown
     drawArc(
-        color = color.highlightColor.copy(alpha = 0.82f),
+        color = highlightColor.copy(alpha = 0.82f),
         startAngle = 205f,
         sweepAngle = 52f,
         useCenter = false,
@@ -1440,7 +1506,7 @@ private fun DrawScope.drawFrontHair(
         style = Stroke(width = unit * 2.3f, cap = StrokeCap.Round)
     )
     drawArc(
-        color = color.highlightColor.copy(alpha = 0.82f),
+        color = highlightColor.copy(alpha = 0.82f),
         startAngle = 285f,
         sweepAngle = 45f,
         useCenter = false,
@@ -1465,7 +1531,7 @@ private fun DrawScope.drawEyewearOrAudio(
 
     when (type) {
         AccessoryVisualType.HEART_SUNGLASSES -> {
-            drawLine(color = primary, start = Offset(cx - eyeOffsetX + unit * 4f, eyeY), end = Offset(cx + eyeOffsetX - unit * 4f, eyeY), strokeWidth = unit * 1.1f)
+            drawLine(primary, Offset(cx - eyeOffsetX + unit * 4f, eyeY), Offset(cx + eyeOffsetX - unit * 4f, eyeY), unit * 1.1f)
             listOf(-1f, 1f).forEach { dir ->
                 val gx = cx + dir * eyeOffsetX
                 drawHeart(Offset(gx, eyeY + unit * 1.2f), unit * 5.8f, primary.copy(alpha = 0.86f))
@@ -1473,45 +1539,28 @@ private fun DrawScope.drawEyewearOrAudio(
             }
         }
         AccessoryVisualType.ROUND_GLASSES -> {
-            drawLine(color = primary, start = Offset(cx - unit * 3.2f, eyeY), end = Offset(cx + unit * 3.2f, eyeY), strokeWidth = unit * 0.9f)
+            drawLine(primary, Offset(cx - unit * 3.2f, eyeY), Offset(cx + unit * 3.2f, eyeY), unit * 0.9f)
             listOf(-1f, 1f).forEach { dir ->
                 val gx = cx + dir * eyeOffsetX
-                drawCircle(color = accent.copy(alpha = 0.25f), radius = unit * 6.5f, center = Offset(gx, eyeY))
-                drawCircle(color = primary, radius = unit * 6.5f, center = Offset(gx, eyeY), style = Stroke(unit * 1.1f))
+                drawCircle(accent.copy(alpha = 0.25f), radius = unit * 6.5f, center = Offset(gx, eyeY))
+                drawCircle(primary, radius = unit * 6.5f, center = Offset(gx, eyeY), style = Stroke(unit * 1.1f))
             }
         }
         AccessoryVisualType.PASTEL_HEADPHONES -> {
-            drawArc(
-                color = primary,
-                startAngle = 185f,
-                sweepAngle = 170f,
-                useCenter = false,
-                topLeft = Offset(cx - headRx * 1.08f, headY - headRy * 1.22f),
-                size = Size(headRx * 2.16f, headRy * 2.1f),
-                style = Stroke(width = unit * 2.6f, cap = StrokeCap.Round)
-            )
+            drawArc(primary, 185f, 170f, false, Offset(cx - headRx * 1.08f, headY - headRy * 1.22f), Size(headRx * 2.16f, headRy * 2.1f), style = Stroke(unit * 2.6f, cap = StrokeCap.Round))
             listOf(-1f, 1f).forEach { dir ->
-                drawCircle(color = primary, radius = unit * 3.2f, center = Offset(cx + dir * headRx * 0.62f, headY - headRy * 1.12f))
-                drawCircle(color = accent, radius = unit * 1.8f, center = Offset(cx + dir * headRx * 0.62f, headY - headRy * 1.12f))
-                drawOval(
-                    color = primary,
-                    topLeft = Offset(cx + dir * headRx * 1.0f - unit * 3f, headY - unit * 2.5f),
-                    size = Size(unit * 6f, unit * 8.5f)
-                )
-                drawOval(
-                    color = OutlineColor,
-                    topLeft = Offset(cx + dir * headRx * 1.0f - unit * 3f, headY - unit * 2.5f),
-                    size = Size(unit * 6f, unit * 8.5f),
-                    style = Stroke(unit * 0.8f)
-                )
+                drawCircle(primary, radius = unit * 3.2f, center = Offset(cx + dir * headRx * 0.62f, headY - headRy * 1.12f))
+                drawCircle(accent, radius = unit * 1.8f, center = Offset(cx + dir * headRx * 0.62f, headY - headRy * 1.12f))
+                drawOval(primary, Offset(cx + dir * headRx * 1.0f - unit * 3f, headY - unit * 2.5f), Size(unit * 6f, unit * 8.5f))
+                drawOval(OutlineColor, Offset(cx + dir * headRx * 1.0f - unit * 3f, headY - unit * 2.5f), Size(unit * 6f, unit * 8.5f), style = Stroke(unit * 0.8f))
             }
         }
         AccessoryVisualType.AIRPODS -> {
             val ex = cx + headRx * 0.96f
             val ey = headY + headRy * 0.30f
-            drawLine(color = primary, start = Offset(ex, ey), end = Offset(ex + unit * 0.4f, ey + unit * 4.5f), strokeWidth = unit * 1.5f, cap = StrokeCap.Round)
-            drawCircle(color = primary, radius = unit * 1.6f, center = Offset(ex, ey))
-            drawCircle(color = OutlineColor, radius = unit * 1.6f, center = Offset(ex, ey), style = Stroke(unit * 0.5f))
+            drawLine(primary, Offset(ex, ey), Offset(ex + unit * 0.4f, ey + unit * 4.5f), unit * 1.5f, cap = StrokeCap.Round)
+            drawCircle(primary, radius = unit * 1.6f, center = Offset(ex, ey))
+            drawCircle(OutlineColor, radius = unit * 1.6f, center = Offset(ex, ey), style = Stroke(unit * 0.5f))
         }
         else -> Unit
     }
@@ -1527,15 +1576,7 @@ private fun DrawScope.drawHeartStroke(center: Offset, radius: Float, color: Colo
 
 private fun heartPath(center: Offset, r: Float): Path = Path().apply {
     moveTo(center.x, center.y + r * 0.72f)
-    cubicTo(
-        center.x - r * 1.35f, center.y + r * 0.1f,
-        center.x - r * 1.1f, center.y - r * 0.95f,
-        center.x, center.y - r * 0.3f
-    )
-    cubicTo(
-        center.x + r * 1.1f, center.y - r * 0.95f,
-        center.x + r * 1.35f, center.y + r * 0.1f,
-        center.x, center.y + r * 0.72f
-    )
+    cubicTo(center.x - r * 1.35f, center.y + r * 0.1f, center.x - r * 1.1f, center.y - r * 0.95f, center.x, center.y - r * 0.3f)
+    cubicTo(center.x + r * 1.1f, center.y - r * 0.95f, center.x + r * 1.35f, center.y + r * 0.1f, center.x, center.y + r * 0.72f)
     close()
 }

@@ -1,7 +1,16 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,6 +63,7 @@ import com.example.ui.components.TaniaAvatar
 import com.example.ui.components.TaniaSpeechBubble
 import com.example.ui.components.TopHudBar
 import com.example.ui.components.TopItemPreview
+import com.example.ui.components.kawaiiInteractive
 import com.example.ui.theme.ButterYellow
 import com.example.ui.theme.ButterYellowDeep
 import com.example.ui.theme.CreamBackground
@@ -109,226 +119,203 @@ fun ShopScreen(
     }
 
     KawaiiGradientBackdrop(colors = gradientColors, modifier = modifier) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            TopHudBar(
-                coins = state.progress.coins,
-                level = state.progress.level,
-                xp = state.progress.xp,
-                musicEnabled = state.progress.musicEnabled,
-                onToggleMusic = onToggleMusic,
-                title = title,
-                onBack = onBack
-            )
+        Box(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                TopHudBar(
+                    coins = state.progress.coins,
+                    level = state.progress.level,
+                    xp = state.progress.xp,
+                    musicEnabled = state.progress.musicEnabled,
+                    onToggleMusic = onToggleMusic,
+                    coinDeltaEvent = state.coinDeltaEvent,
+                    title = title,
+                    onBack = onBack
+                )
 
-            // Store Header with Tania cheering
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = CreamCard.copy(alpha = 0.94f),
-                border = BorderStroke(1.5.dp, PastelPink),
-                shadowElevation = 4.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = CreamCard.copy(alpha = 0.94f),
+                    border = BorderStroke(1.5.dp, PastelPink),
+                    shadowElevation = 4.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
                 ) {
-                    TaniaAvatar(
-                        appearance = state.appearance,
-                        expression = state.avatarExpression,
-                        modifier = Modifier.size(66.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = WarmBrown)
-                        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = WarmBrown.copy(alpha = 0.78f))
-                    }
-                }
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                TaniaSpeechBubble(message = state.speechBubble)
-            }
-
-            // Filter Chips
-            when (shopScreen) {
-                Screen.CLOTHING_SHOP -> {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        items(ClothingShopFilter.entries) { filter ->
-                            val selected = filter == clothingFilter
-                            Surface(
-                                onClick = { clothingFilter = filter },
-                                shape = RoundedCornerShape(16.dp),
-                                color = if (selected) PastelPinkDark else CreamCard,
-                                border = BorderStroke(1.dp, PastelPink)
-                            ) {
-                                Text(
-                                    text = filter.label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (selected) Color.White else WarmBrown,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                                )
-                            }
+                        TaniaAvatar(
+                            appearance = state.appearance,
+                            expression = state.avatarExpression,
+                            dressUpBounceTrigger = state.dressUpBounceTrigger,
+                            modifier = Modifier.size(68.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = WarmBrown)
+                            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = WarmBrown.copy(alpha = 0.78f))
                         }
                     }
                 }
-                Screen.MAKEUP_SHOP -> {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        item {
-                            val selected = makeupFilter == null
-                            Surface(
-                                onClick = { makeupFilter = null },
-                                shape = RoundedCornerShape(16.dp),
-                                color = if (selected) PastelPinkDark else CreamCard,
-                                border = BorderStroke(1.dp, PeachPastel)
-                            ) {
-                                Text(
-                                    text = "Todo",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (selected) Color.White else WarmBrown,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                                )
-                            }
-                        }
-                        items(MakeupCategory.entries) { cat ->
-                            val selected = makeupFilter == cat
-                            Surface(
-                                onClick = { makeupFilter = cat },
-                                shape = RoundedCornerShape(16.dp),
-                                color = if (selected) PastelPinkDark else CreamCard,
-                                border = BorderStroke(1.dp, PeachPastel)
-                            ) {
-                                Text(
-                                    text = cat.label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (selected) Color.White else WarmBrown,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-                else -> Spacer(modifier = Modifier.height(6.dp))
-            }
 
-            // Catalog list
-            LazyColumn(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxSize()
-            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    TaniaSpeechBubble(message = state.speechBubble)
+                }
+
                 when (shopScreen) {
                     Screen.CLOTHING_SHOP -> {
-                        if (clothingFilter == ClothingShopFilter.ALL || clothingFilter == ClothingShopFilter.TOPS) {
-                            items(CatalogData.tops.filter { !it.isStarter }) { item ->
-                                ShopProductCard(
-                                    id = item.id,
-                                    name = item.name,
-                                    description = item.subtitle,
-                                    price = item.price,
-                                    owned = state.ownedIds.contains(item.id),
-                                    canAfford = state.progress.coins >= item.price,
-                                    onBuy = { onBuyItem(item.id, item.name, "TOP", item.price) }
-                                ) { TopItemPreview(item) }
-                            }
-                        }
-                        if (clothingFilter == ClothingShopFilter.ALL || clothingFilter == ClothingShopFilter.BOTTOMS) {
-                            items(CatalogData.bottoms.filter { !it.isStarter }) { item ->
-                                ShopProductCard(
-                                    id = item.id,
-                                    name = item.name,
-                                    description = item.subtitle,
-                                    price = item.price,
-                                    owned = state.ownedIds.contains(item.id),
-                                    canAfford = state.progress.coins >= item.price,
-                                    onBuy = { onBuyItem(item.id, item.name, "BOTTOM", item.price) }
-                                ) { BottomItemPreview(item) }
-                            }
-                        }
-                        if (clothingFilter == ClothingShopFilter.ALL || clothingFilter == ClothingShopFilter.SHOES) {
-                            items(CatalogData.shoes.filter { !it.isStarter }) { item ->
-                                ShopProductCard(
-                                    id = item.id,
-                                    name = item.name,
-                                    description = item.subtitle,
-                                    price = item.price,
-                                    owned = state.ownedIds.contains(item.id),
-                                    canAfford = state.progress.coins >= item.price,
-                                    onBuy = { onBuyItem(item.id, item.name, "SHOE", item.price) }
-                                ) { ShoeItemPreview(item) }
-                            }
-                        }
-                        if (clothingFilter == ClothingShopFilter.ALL || clothingFilter == ClothingShopFilter.HAIR) {
-                            items(HairStyle.entries.filter { !it.isStarter }) { style ->
-                                val itemId = "hair_${style.name}"
-                                ShopProductCard(
-                                    id = itemId,
-                                    name = style.displayName,
-                                    description = "Nuevo peinado desbloqueable",
-                                    price = style.price,
-                                    owned = state.ownedIds.contains(itemId),
-                                    canAfford = state.progress.coins >= style.price,
-                                    onBuy = { onBuyItem(itemId, style.displayName, "HAIR", style.price) }
-                                ) { HairStylePreview(style, state.appearance.hairColor) }
-                            }
-                        }
-                        if (clothingFilter == ClothingShopFilter.ALL || clothingFilter == ClothingShopFilter.ACCESSORIES) {
-                            items(CatalogData.accessories.filter { it.shopOrigin == ShopOrigin.CLOTHING_SHOP }) { item ->
-                                ShopProductCard(
-                                    id = item.id,
-                                    name = item.name,
-                                    description = item.subtitle,
-                                    price = item.price,
-                                    owned = state.ownedIds.contains(item.id),
-                                    canAfford = state.progress.coins >= item.price,
-                                    onBuy = { onBuyItem(item.id, item.name, "ACCESSORY", item.price) }
-                                ) { AccessoryItemPreview(item) }
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(ClothingShopFilter.entries) { filter ->
+                                val selected = filter == clothingFilter
+                                val chipInteraction = remember { MutableInteractionSource() }
+                                Surface(
+                                    onClick = { clothingFilter = filter },
+                                    interactionSource = chipInteraction,
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = if (selected) PastelPinkDark else CreamCard,
+                                    border = BorderStroke(1.dp, PastelPink),
+                                    modifier = Modifier.kawaiiInteractive(chipInteraction)
+                                ) {
+                                    Text(
+                                        text = filter.label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (selected) Color.White else WarmBrown,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                    )
+                                }
                             }
                         }
                     }
-
                     Screen.MAKEUP_SHOP -> {
-                        val list = CatalogData.makeupItems.filter { !it.isStarter && (makeupFilter == null || it.category == makeupFilter) }
-                        items(list) { item ->
-                            ShopProductCard(
-                                id = item.id,
-                                name = item.name,
-                                description = "Categoría: ${item.category.label}",
-                                price = item.price,
-                                owned = state.ownedIds.contains(item.id),
-                                canAfford = state.progress.coins >= item.price,
-                                onBuy = { onBuyItem(item.id, item.name, "MAKEUP", item.price) }
-                            ) { MakeupItemPreview(item) }
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            item {
+                                val selected = makeupFilter == null
+                                val chipInteraction = remember { MutableInteractionSource() }
+                                Surface(
+                                    onClick = { makeupFilter = null },
+                                    interactionSource = chipInteraction,
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = if (selected) PastelPinkDark else CreamCard,
+                                    border = BorderStroke(1.dp, PeachPastel),
+                                    modifier = Modifier.kawaiiInteractive(chipInteraction)
+                                ) {
+                                    Text(
+                                        text = "Todo",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (selected) Color.White else WarmBrown,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                    )
+                                }
+                            }
+                            items(MakeupCategory.entries) { cat ->
+                                val selected = makeupFilter == cat
+                                val chipInteraction = remember { MutableInteractionSource() }
+                                Surface(
+                                    onClick = { makeupFilter = cat },
+                                    interactionSource = chipInteraction,
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = if (selected) PastelPinkDark else CreamCard,
+                                    border = BorderStroke(1.dp, PeachPastel),
+                                    modifier = Modifier.kawaiiInteractive(chipInteraction)
+                                ) {
+                                    Text(
+                                        text = cat.label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (selected) Color.White else WarmBrown,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                    )
+                                }
+                            }
                         }
                     }
+                    else -> Spacer(modifier = Modifier.height(6.dp))
+                }
 
-                    else -> {
-                        // Apple Store
-                        val appleProducts = CatalogData.accessories.filter { it.shopOrigin == ShopOrigin.APPLE_STORE }
-                        items(appleProducts) { item ->
-                            ShopProductCard(
-                                id = item.id,
-                                name = item.name,
-                                description = "${item.subtitle} • Úsalo en el Vestidor",
-                                price = item.price,
-                                owned = state.ownedIds.contains(item.id),
-                                canAfford = state.progress.coins >= item.price,
-                                onBuy = { onBuyItem(item.id, item.name, "APPLE", item.price) }
-                            ) { AccessoryItemPreview(item) }
+                LazyColumn(
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    when (shopScreen) {
+                        Screen.CLOTHING_SHOP -> {
+                            if (clothingFilter == ClothingShopFilter.ALL || clothingFilter == ClothingShopFilter.TOPS) {
+                                items(CatalogData.tops.filter { !it.isStarter }) { item ->
+                                    ShopProductCard(item.id, item.name, item.subtitle, item.price, state.ownedIds.contains(item.id), state.progress.coins >= item.price, { onBuyItem(item.id, item.name, "TOP", item.price) }) { TopItemPreview(item) }
+                                }
+                            }
+                            if (clothingFilter == ClothingShopFilter.ALL || clothingFilter == ClothingShopFilter.BOTTOMS) {
+                                items(CatalogData.bottoms.filter { !it.isStarter }) { item ->
+                                    ShopProductCard(item.id, item.name, item.subtitle, item.price, state.ownedIds.contains(item.id), state.progress.coins >= item.price, { onBuyItem(item.id, item.name, "BOTTOM", item.price) }) { BottomItemPreview(item) }
+                                }
+                            }
+                            if (clothingFilter == ClothingShopFilter.ALL || clothingFilter == ClothingShopFilter.SHOES) {
+                                items(CatalogData.shoes.filter { !it.isStarter }) { item ->
+                                    ShopProductCard(item.id, item.name, item.subtitle, item.price, state.ownedIds.contains(item.id), state.progress.coins >= item.price, { onBuyItem(item.id, item.name, "SHOE", item.price) }) { ShoeItemPreview(item) }
+                                }
+                            }
+                            if (clothingFilter == ClothingShopFilter.ALL || clothingFilter == ClothingShopFilter.HAIR) {
+                                items(HairStyle.entries.filter { !it.isStarter }) { style ->
+                                    val itemId = "hair_${style.name}"
+                                    ShopProductCard(itemId, style.displayName, "Nuevo peinado desbloqueable", style.price, state.ownedIds.contains(itemId), state.progress.coins >= style.price, { onBuyItem(itemId, style.displayName, "HAIR", style.price) }) { HairStylePreview(style, state.appearance.hairColor) }
+                                }
+                            }
+                            if (clothingFilter == ClothingShopFilter.ALL || clothingFilter == ClothingShopFilter.ACCESSORIES) {
+                                items(CatalogData.accessories.filter { it.shopOrigin == ShopOrigin.CLOTHING_SHOP }) { item ->
+                                    ShopProductCard(item.id, item.name, item.subtitle, item.price, state.ownedIds.contains(item.id), state.progress.coins >= item.price, { onBuyItem(item.id, item.name, "ACCESSORY", item.price) }) { AccessoryItemPreview(item) }
+                                }
+                            }
+                        }
+
+                        Screen.MAKEUP_SHOP -> {
+                            val list = CatalogData.makeupItems.filter { !it.isStarter && (makeupFilter == null || it.category == makeupFilter) }
+                            items(list) { item ->
+                                ShopProductCard(item.id, item.name, "Categoría: ${item.category.label}", item.price, state.ownedIds.contains(item.id), state.progress.coins >= item.price, { onBuyItem(item.id, item.name, "MAKEUP", item.price) }) { MakeupItemPreview(item) }
+                            }
+                        }
+
+                        else -> {
+                            val appleProducts = CatalogData.accessories.filter { it.shopOrigin == ShopOrigin.APPLE_STORE }
+                            items(appleProducts) { item ->
+                                ShopProductCard(item.id, item.name, "${item.subtitle} • Úsalo en el Vestidor", item.price, state.ownedIds.contains(item.id), state.progress.coins >= item.price, { onBuyItem(item.id, item.name, "APPLE", item.price) }) { AccessoryItemPreview(item) }
+                            }
                         }
                     }
+                }
+            }
+
+            // Animated "Added to inventory" banner
+            AnimatedVisibility(
+                visible = !state.lastPurchasedName.isNullOrBlank(),
+                enter = fadeIn() + slideInVertically { 40 } + scaleIn(initialScale = 0.85f, animationSpec = spring(dampingRatio = 0.6f)),
+                exit = fadeOut() + slideOutVertically { 40 },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 18.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = PastelPinkDark,
+                    border = BorderStroke(2.dp, Color.White),
+                    shadowElevation = 8.dp
+                ) {
+                    Text(
+                        text = "🛍️ ¡${state.lastPurchasedName} añadido al inventario! ✨",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+                    )
                 }
             }
         }
@@ -346,11 +333,17 @@ private fun ShopProductCard(
     onBuy: () -> Unit,
     preview: @Composable () -> Unit
 ) {
+    val cardInteraction = remember { MutableInteractionSource() }
+    val buttonInteraction = remember { MutableInteractionSource() }
+
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = CreamCard,
         border = BorderStroke(1.5.dp, if (owned) MintPastel else PastelPinkLight),
-        shadowElevation = 3.dp
+        shadowElevation = 3.dp,
+        modifier = Modifier
+            .hoverable(interactionSource = cardInteraction)
+            .kawaiiInteractive(cardInteraction, hoverLiftDp = 5.dp, pressScale = 0.99f)
     ) {
         Row(
             modifier = Modifier
@@ -363,49 +356,27 @@ private fun ShopProductCard(
                 color = CreamBackground,
                 modifier = Modifier.size(66.dp)
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    preview()
-                }
+                Box(contentAlignment = Alignment.Center) { preview() }
             }
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = name,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = WarmBrown
-                )
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = WarmBrown.copy(alpha = 0.76f)
-                )
+                Text(name, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = WarmBrown)
+                Text(description, style = MaterialTheme.typography.bodyMedium, color = WarmBrown.copy(alpha = 0.76f))
                 Spacer(modifier = Modifier.height(4.dp))
                 Surface(shape = RoundedCornerShape(10.dp), color = ButterYellow) {
                     Row(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            Icons.Filled.MonetizationOn,
-                            contentDescription = null,
-                            tint = ButterYellowDeep,
-                            modifier = Modifier.size(15.dp)
-                        )
+                        Icon(Icons.Filled.MonetizationOn, contentDescription = null, tint = ButterYellowDeep, modifier = Modifier.size(15.dp))
                         Spacer(modifier = Modifier.width(3.dp))
-                        Text(
-                            text = "$price monedas",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = WarmBrown
-                        )
+                        Text("$price monedas", style = MaterialTheme.typography.labelSmall, color = WarmBrown)
                     }
                 }
             }
             Spacer(modifier = Modifier.width(8.dp))
             if (owned) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MintPastel.copy(alpha = 0.55f)
-                ) {
+                Surface(shape = RoundedCornerShape(16.dp), color = MintPastel.copy(alpha = 0.55f)) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -418,12 +389,15 @@ private fun ShopProductCard(
             } else {
                 Button(
                     onClick = onBuy,
+                    interactionSource = buttonInteraction,
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (canAfford) PastelPinkDark else Color(0xFFD7CCC8),
                         contentColor = Color.White
                     ),
-                    modifier = Modifier.testTag("buy_$id")
+                    modifier = Modifier
+                        .kawaiiInteractive(buttonInteraction)
+                        .testTag("buy_$id")
                 ) {
                     Text("Comprar")
                 }
