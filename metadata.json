@@ -1,0 +1,6 @@
+{
+  "name": "Tania's Little World",
+  "description": "Simulador de vida kawaii personalizado con Tania: vestidor, estudio de maquillaje, mapa interactivo, tiendas, gimnasio y playa.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
